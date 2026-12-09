@@ -1,0 +1,54 @@
+name: Checks
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: razorrecon
+          POSTGRES_USER: razorrecon
+          POSTGRES_PASSWORD: razorrecon
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U razorrecon" --health-interval 3s --health-timeout 2s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg2://razorrecon:razorrecon@127.0.0.1:5432/razorrecon
+      PYTHONPATH: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt
+      - run: |
+          baseline=$(mktemp -d)
+          git archive f578132f7f71edb0bab4cc4178cf4d6ee2592571 | tar -x -C "$baseline"
+          alembic -c backend/alembic.ini upgrade d7e4a1b9c2f0
+          python "$baseline/scripts/ingest_transactions.py"
+          python "$baseline/scripts/persist_reconciliation.py"
+          alembic -c backend/alembic.ini upgrade head
+          alembic -c backend/alembic.ini downgrade d7e4a1b9c2f0
+          alembic -c backend/alembic.ini upgrade head
+          python -m pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm audit --audit-level=high

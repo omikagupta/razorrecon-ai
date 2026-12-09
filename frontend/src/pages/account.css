@@ -1,0 +1,35 @@
+.account-page {
+  --account-navy: #102b3f;
+  --account-teal: #176b70;
+  --account-sea-glass: #b7d8cf;
+  --account-pearl: #f3f5f2;
+  --account-slate: #647786;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: var(--account-pearl);
+  color: var(--account-navy);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.account-panel {
+  width: min(100%, 34rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid var(--account-slate);
+  border-top: 0.35rem solid var(--account-teal);
+  background: #fff;
+}
+
+.account-panel h1 { font: 650 1.85rem/1.2 "IBM Plex Sans", system-ui, sans-serif; }
+.account-panel .account-brand { color: var(--account-teal); font-weight: 650; }
+.account-panel form, .account-panel label { display: grid; gap: 0.45rem; }
+.account-panel form { gap: 1rem; margin-block: 1rem; }
+.account-panel input, .account-panel button { font: inherit; padding: 0.65rem; }
+.account-panel input { border: 1px solid var(--account-slate); min-width: 0; }
+.account-panel button { background: var(--account-teal); color: #fff; border: 0; }
+.account-panel button:disabled { background: var(--account-sea-glass); color: var(--account-navy); }
+.account-panel nav { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
+.account-panel a { color: var(--account-teal); text-decoration: underline; }
+.account-panel :focus-visible { outline: 2px solid var(--account-navy); outline-offset: 3px; }
+.account-panel [role="alert"] { color: #9b292d; }

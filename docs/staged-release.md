@@ -49,6 +49,9 @@ Trust boundaries are the browser to HTTP edge, application to database, imported
 
 ## Architecture and rollout order
 
+The account foundation and the remaining production finance access gates are
+documented in [Account security and organization containment](identity-and-tenancy.md).
+
 1. **Contain the demo.** Keep synthetic workspace access opt-in for local development, deny it in production, isolate PostgreSQL and give readiness an actionable failure status.
 2. **Build the identity and data boundary.** Select a maintained identity integration and define registration, recovery, revocation and session behavior. Add organizations and memberships. Backfill the existing synthetic dataset into a dedicated organization, then enforce organization ownership and same-organization references with migrations. Apply owner, administrator, analyst, reviewer and auditor permissions at the API. Require authenticated actors for audits and prove isolation against PostgreSQL before enabling production routes.
 3. **Build Maritime Ledger public and workspace shells.** Keep React Router and the existing finance views. Add the requested marketing and account routes with accessible navigation and an honest contact path.

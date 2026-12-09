@@ -1,7 +1,8 @@
 from datetime import datetime,UTC
 from decimal import Decimal
+from uuid import UUID
 
-from sqlalchemy import DateTime, JSON, Numeric, String, Text
+from sqlalchemy import DateTime, JSON, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -246,6 +247,7 @@ class HumanReview(Base):
     __tablename__ = "human_reviews"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
@@ -279,6 +281,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
 
     transaction_id: Mapped[str] = mapped_column(
         String(100),

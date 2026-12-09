@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -64,6 +65,8 @@ class ExceptionService:
         reviewer: str,
         action: str,
         reason: str,
+        *,
+        verified_actor_id: UUID | None = None,
     ) -> dict:
         """
         Apply a human review decision atomically.
@@ -119,6 +122,7 @@ class ExceptionService:
             human_review = HumanReview(
                 exception_id=exception.exception_id,
                 reviewer=reviewer,
+                verified_actor_id=verified_actor_id,
                 action=action,
                 reason=reason,
                 created_at=now,
@@ -129,6 +133,7 @@ class ExceptionService:
             audit_log = AuditLog(
                 transaction_id=exception.transaction_id,
                 actor=reviewer,
+                verified_actor_id=verified_actor_id,
                 action=audit_action,
                 previous_state=previous_state,
                 new_state=new_state,

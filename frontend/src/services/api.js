@@ -23,12 +23,14 @@ async function request(path, options = {}) {
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
-      throw new Error(
+      const error = new Error(
         payload?.detail?.message ||
           payload?.detail ||
           payload?.message ||
           `Request failed (${response.status}).`
       );
+      error.status = response.status;
+      throw error;
     }
 
     return payload;
@@ -40,6 +42,17 @@ async function request(path, options = {}) {
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+export function accountRequest(action, data) {
+  return request(`/accounts/${action}`, {
+    method: action === "session" ? "GET" : "POST",
+    credentials: "same-origin",
+    ...(data && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }),
+  });
 }
 
 function exceptionPath(params) {

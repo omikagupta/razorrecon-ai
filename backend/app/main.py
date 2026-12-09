@@ -3,12 +3,14 @@ from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from app.api.v1.accounts import router as accounts_router
 
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.exceptions import router as exceptions_router
 from app.api.v1.reconciliation_runs import (
     router as reconciliation_runs_router,
 )
+from app.api.v1.workspace_reviews import router as workspace_reviews_router
 from app.core.config import settings
 from app.core.error_handlers import (
     http_exception_handler,
@@ -105,6 +107,9 @@ def require_synthetic_demo():
 
 for router in (dashboard_router, exceptions_router, reconciliation_runs_router):
     app.include_router(router, dependencies=[Depends(require_synthetic_demo)])
+
+app.include_router(accounts_router)
+app.include_router(workspace_reviews_router)
 
 
 # =========================================================

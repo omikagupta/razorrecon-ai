@@ -465,6 +465,7 @@ def get_exception(
             {
                 "id": review.id,
                 "reviewer": review.reviewer,
+                "verified_actor_id": review.verified_actor_id,
                 "action": review.action,
                 "reason": review.reason,
                 "created_at": review.created_at,
@@ -476,6 +477,7 @@ def get_exception(
                 "id": log.id,
                 "transaction_id": log.transaction_id,
                 "actor": log.actor,
+                "verified_actor_id": log.verified_actor_id,
                 "action": log.action,
                 "previous_state": log.previous_state,
                 "new_state": log.new_state,
@@ -587,11 +589,16 @@ def review_exception(
     db: Session = Depends(get_db),
 ) -> HumanReviewResponse:
     """
-    Perform a production-grade human review.
+    Record a review in the contained synthetic workspace.
     """
     service = ExceptionService(db)
 
-    exception = service.get_exception_by_id(exception_id)
+    exception = (
+        db.query(ExceptionRecord)
+        .filter(ExceptionRecord.exception_id == exception_id)
+        .with_for_update()
+        .first()
+    )
 
     if exception is None:
         raise HTTPException(
@@ -630,7 +637,6 @@ def review_exception(
                 "error": "HUMAN_REVIEW_PERSISTENCE_FAILED",
                 "message": "The human review could not be saved.",
                 "exception_id": exception_id,
-                "reason": str(error),
             },
         ) from error
 

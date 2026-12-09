@@ -95,6 +95,9 @@ def validation_exception_handler(
     request_id = _get_request_id(request)
 
     safe_errors = _make_json_safe(exc.errors())
+    # Validation errors can contain the submitted password or link token.
+    if request.url.path.startswith("/api/v1/accounts/"):
+        safe_errors = [{"loc": item["loc"], "type": item["type"]} for item in safe_errors]
 
     payload = {
         "error": "VALIDATION_ERROR",

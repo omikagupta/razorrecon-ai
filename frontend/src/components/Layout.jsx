@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 
 import Sidebar from "./Sidebar";
@@ -49,9 +49,7 @@ function Layout({ children }) {
               AI SYSTEM
             </div>
 
-            <div className="user-avatar">
-              O
-            </div>
+            <Link to="/account">Account</Link>
           </div>
         </header>
 

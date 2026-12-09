@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     # API / Security
     cors_origins: str = "http://localhost:5173"
     enable_synthetic_demo_api: bool = False
+    account_origin: str = "http://localhost:5173"
+    account_smtp_host: str = ""
+    account_smtp_port: int = 465
+    account_smtp_from: str = ""
+    account_smtp_user: str = ""
+    account_smtp_password: SecretStr = SecretStr("")
 
     @field_validator("app_env")
     @classmethod
