@@ -1,5 +1,5 @@
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -97,16 +97,8 @@ def api_root():
 # Do NOT add prefix= here.
 # =========================================================
 
-def require_synthetic_demo():
-    if settings.app_env == "production" or not settings.enable_synthetic_demo_api:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="The synthetic workspace API is disabled in this environment.",
-        )
-
-
 for router in (dashboard_router, exceptions_router, reconciliation_runs_router):
-    app.include_router(router, dependencies=[Depends(require_synthetic_demo)])
+    app.include_router(router)
 
 app.include_router(accounts_router)
 app.include_router(workspace_reviews_router)

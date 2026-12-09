@@ -33,9 +33,7 @@ jobs:
           alembic -c backend/alembic.ini upgrade d7e4a1b9c2f0
           python "$baseline/scripts/ingest_transactions.py"
           python "$baseline/scripts/persist_reconciliation.py"
-          alembic -c backend/alembic.ini upgrade head
-          alembic -c backend/alembic.ini downgrade d7e4a1b9c2f0
-          alembic -c backend/alembic.ini upgrade head
+          python tests/verify_tenant_migration.py
           python -m pytest
 
   frontend:

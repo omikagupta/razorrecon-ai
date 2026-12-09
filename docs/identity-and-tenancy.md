@@ -1,5 +1,9 @@
 # Account security and organization containment
 
+The subsequent migration and route authorization supersede the financial
+containment and release snapshot below. See [Financial workspace isolation](workspace-isolation.md)
+for the current permission matrix, schema and rollback.
+
 ## Implemented controls
 
 The account API uses Argon2id through `argon2-cffi`, PostgreSQL membership records, and opaque sessions. Each session has a server-selected organization, an eight-hour absolute lifetime, and a random cookie value. PostgreSQL stores only the digest. The browser cookie uses HttpOnly and SameSite=Lax. HTTPS origins use a Secure, host-only cookie with the `__Host-` prefix. HTTP account mutations are allowed only for a configured local origin outside production. Every account mutation requires an exact browser Origin.

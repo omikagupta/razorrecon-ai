@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:8000`. Interactive OpenAPI documentation is available at `/docs` while the backend is running.
 
-Workspace routes return HTTP `403` unless the synthetic API is enabled in development or testing. Production always denies these routes. The review request below is the local demo contract and its reviewer field is user-supplied demo text.
+Financial routes use the verified session's organization and membership. A missing or revoked session returns HTTP `401`, an insufficient role returns `403`, and an object outside the active organization returns `404`. An explicit local synthetic opt-in supports anonymous development access to the demo organization. See the [financial route permission matrix](workspace-isolation.md#route-permissions).
 
 `GET /api/v1/health/ready` returns HTTP `200` when the database probe succeeds and `503` when it fails. `GET /api/v1/health/live` checks the process independently.
 
@@ -18,7 +18,7 @@ Workspace routes return HTTP `403` unless the synthetic API is enabled in develo
 ```json
 {
   "transactions": {"total": 0, "matched": 0, "amount_mismatch": 0, "missing_settlement": 0, "match_rate": 0.0},
-  "financials": {"total_expected_amount": "0.00", "total_actual_settlement": "0.00", "total_difference": "0.00"},
+  "financials": {"total_expected_amount": "0.00", "total_actual_settlement": "0.00", "total_difference": "0.00", "by_currency": {}, "unclassified_amounts": 0},
   "exceptions": {"total": 0, "open": 0, "resolved": 0, "escalated": 0, "resolution_rate": 0.0, "high_severity": 0, "critical_severity": 0}
 }
 ```
@@ -32,7 +32,8 @@ Workspace routes return HTTP `403` unless the synthetic API is enabled in develo
 | `GET /api/v1/exceptions/{exception_id}` | Path ID | Exception, deterministic intelligence, evidence, reviews, audit logs |
 | `GET /api/v1/exceptions/{exception_id}/investigations` | Path ID | Persisted investigation history, newest first |
 | `POST /api/v1/exceptions/{exception_id}/investigate` | Path ID | Investigation response below |
-| `POST /api/v1/exceptions/{exception_id}/review` | JSON review request | Recorded review and resulting status |
+| `POST /api/v1/workspace/exceptions/{exception_id}/review` | JSON review request | Verified actor and resulting status |
+| `POST /api/v1/exceptions/{exception_id}/review` | JSON review request plus unverified reviewer label | Local synthetic review and resulting status |
 
 The list response has `total`, `page`, `page_size`, `pages`, and `exceptions`. Each exception contains `exception_id`, `transaction_id`, `exception_type`, `severity`, `status`, `confidence`, `description`, `created_at`, and `resolved_at`.
 
@@ -55,10 +56,11 @@ The list response has `total`, `page`, `page_size`, `pages`, and `exceptions`. E
 ### Review request
 
 ```json
-{"reviewer": "ops@example.com", "action": "APPROVE", "reason": "Fee policy and source records verified."}
+{"action": "APPROVE", "reason": "Fee policy and source records verified."}
 ```
 
 Allowed actions are `APPROVE`, `REJECT`, and `ESCALATE`. Only an `OPEN` exception may be reviewed; an invalid state returns `409`.
+The authenticated endpoint obtains the reviewer UUID from the session.
 
 ## Reconciliation runs
 
@@ -69,3 +71,8 @@ Allowed actions are `APPROVE`, `REJECT`, and `ESCALATE`. Only an `OPEN` exceptio
 | `GET /api/v1/reconciliation-runs/{run_id}` | Returns run metadata, results, status distribution, and financial summary |
 
 An empty source dataset produces `400 RECONCILIATION_VALIDATION_ERROR` because there is no result set to persist. Unknown exception and run IDs return `404`. Unexpected processing errors return structured `500` responses.
+
+Reuse an `Idempotency-Key` within the active organization to retrieve the
+same run on a retry. Without a key, unchanged reconciliation inputs reuse the
+same run. Dashboard and run responses provide currency-specific totals.
+Combined amounts are null for mixed or unclassified currency data.

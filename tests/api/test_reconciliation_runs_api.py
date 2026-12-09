@@ -211,13 +211,13 @@ def test_run_reconciliation_success(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "app.api.v1.reconciliation_runs.run_payment_settlement_reconciliation",
+        "app.services.reconciliation.execution.run_payment_settlement_reconciliation",
         lambda db: fake_results,
     )
 
     monkeypatch.setattr(
-        "app.api.v1.reconciliation_runs.persist_reconciliation_results",
-        lambda db, results: fake_run,
+        "app.services.reconciliation.execution.persist_reconciliation_results",
+        lambda db, results, **kwargs: fake_run,
     )
 
     response = client.post(
@@ -251,7 +251,7 @@ def test_run_reconciliation_validation_error(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "app.api.v1.reconciliation_runs.run_payment_settlement_reconciliation",
+        "app.services.reconciliation.execution.run_payment_settlement_reconciliation",
         raise_validation_error,
     )
 
@@ -284,7 +284,7 @@ def test_run_reconciliation_unexpected_error(monkeypatch):
         )
 
     monkeypatch.setattr(
-        "app.api.v1.reconciliation_runs.run_payment_settlement_reconciliation",
+        "app.services.reconciliation.execution.run_payment_settlement_reconciliation",
         raise_unexpected_error,
     )
 
@@ -301,5 +301,5 @@ def test_run_reconciliation_unexpected_error(monkeypatch):
     )
 
     assert data["message"] == (
-        "Database connection failed."
+        "Reconciliation could not be completed."
     )

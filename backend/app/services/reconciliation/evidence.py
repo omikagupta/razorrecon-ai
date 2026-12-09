@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 
+from app.models.ownership import assert_organization
 from app.models.financial import (
     Adjustment,
     Fee,
@@ -21,6 +22,7 @@ def generate_evidence(
     Evidence is collected from the financial records associated
     with the transaction/payment.
     """
+    assert_organization(db, exception)
 
     payment = (
         db.query(Payment)

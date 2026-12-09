@@ -4,9 +4,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from app.api.v1.accounts import Database, require_account, require_account_origin
+from app.api.v1.accounts import require_account, require_account_origin
+from app.db.workspace import workspace_session
 from app.models.reconciliation import ExceptionRecord
 from app.services.reconciliation.exception_service import ExceptionService
 
@@ -25,20 +26,23 @@ def require_reviewer(account: Annotated[dict, Depends(require_account)]):
     return account
 
 
+def review_workspace(account=Depends(require_reviewer)):
+    with workspace_session(account["organization_id"]) as db:
+        yield db
+
+
 @router.post("/{exception_id}/review", dependencies=[Depends(require_account_origin)])
 def review_exception(
     exception_id: Annotated[str, Path(max_length=100)],
     decision: ReviewDecision,
     account: Annotated[dict, Depends(require_reviewer)],
-    db: Database,
+    db: Annotated[Session, Depends(review_workspace)],
 ):
     exception = (
         db.query(ExceptionRecord)
         .filter(
             ExceptionRecord.exception_id == exception_id,
-            text("exceptions.organization_id = :organization_id").bindparams(
-                organization_id=account["organization_id"],
-            ),
+            ExceptionRecord.organization_id == account["organization_id"],
         )
         .with_for_update()
         .first()

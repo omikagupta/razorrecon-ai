@@ -97,10 +97,11 @@ export function investigateException(exceptionId) {
   });
 }
 
-export function reviewException(exceptionId, review) {
+export function reviewException(exceptionId, review, demo = false) {
   if (!review) throw new Error("Review data is required");
 
-  return request(`/exceptions/${requiredId(exceptionId, "Exception ID")}/review`, {
+  const prefix = demo ? "" : "/workspace";
+  return request(`${prefix}/exceptions/${requiredId(exceptionId, "Exception ID")}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(review),

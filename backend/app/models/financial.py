@@ -4,16 +4,19 @@ from decimal import Decimal
 from sqlalchemy import DateTime, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from sqlalchemy import UniqueConstraint
+
 from app.db.base import Base
+from app.models.ownership import OrganizationOwned
 
 
-class Merchant(Base):
+class Merchant(OrganizationOwned, Base):
     __tablename__ = "merchants"
+    __table_args__ = (UniqueConstraint("organization_id", "merchant_id", name="uq_merchants_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     merchant_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -25,13 +28,13 @@ class Merchant(Base):
     )
 
 
-class Order(Base):
+class Order(OrganizationOwned, Base):
     __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("organization_id", "order_id", name="uq_orders_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -60,13 +63,13 @@ class Order(Base):
     )
 
 
-class Payment(Base):
+class Payment(OrganizationOwned, Base):
     __tablename__ = "payments"
+    __table_args__ = (UniqueConstraint("organization_id", "payment_id", name="uq_payments_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     payment_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -104,13 +107,13 @@ class Payment(Base):
     )
 
 
-class Settlement(Base):
+class Settlement(OrganizationOwned, Base):
     __tablename__ = "settlements"
+    __table_args__ = (UniqueConstraint("organization_id", "settlement_id", name="uq_settlements_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     settlement_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -139,13 +142,13 @@ class Settlement(Base):
     )
 
 
-class Refund(Base):
+class Refund(OrganizationOwned, Base):
     __tablename__ = "refunds"
+    __table_args__ = (UniqueConstraint("organization_id", "refund_id", name="uq_refunds_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     refund_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -173,13 +176,13 @@ class Refund(Base):
     )
 
 
-class Fee(Base):
+class Fee(OrganizationOwned, Base):
     __tablename__ = "fees"
+    __table_args__ = (UniqueConstraint("organization_id", "fee_id", name="uq_fees_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     fee_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -203,13 +206,13 @@ class Fee(Base):
     )
 
 
-class Adjustment(Base):
+class Adjustment(OrganizationOwned, Base):
     __tablename__ = "adjustments"
+    __table_args__ = (UniqueConstraint("organization_id", "adjustment_id", name="uq_adjustments_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     adjustment_id: Mapped[str] = mapped_column(
         String(50),
-        unique=True,
         nullable=False,
         index=True,
     )

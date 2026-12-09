@@ -11,23 +11,7 @@ import {
 } from "lucide-react";
 
 import { getReconciliationRunDetails } from "../services/api.js";
-
-function formatCurrency(value) {
-  if (value === null || value === undefined || value === "") {
-    return "₹0.00";
-  }
-
-  const number = Number(value);
-
-  if (Number.isNaN(number)) {
-    return `₹${value}`;
-  }
-
-  return `₹${number.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+import { formatMoney, formatTotals } from "../services/money.js";
 
 function formatDate(value) {
   if (!value) {
@@ -281,9 +265,7 @@ function RunDetails() {
           <span>Financial Difference</span>
 
           <h2>
-            {formatCurrency(
-              summary.total_financial_difference
-            )}
+            {formatTotals(summary.financials_by_currency, "total_difference")}
           </h2>
 
           <small>
@@ -414,9 +396,7 @@ function RunDetails() {
             <div className="summary-total">
               <span>Total Financial Difference</span>
               <strong>
-                {formatCurrency(
-                  summary.total_financial_difference
-                )}
+                {formatTotals(summary.financials_by_currency, "total_difference")}
               </strong>
             </div>
 
@@ -510,15 +490,11 @@ function RunDetails() {
                     </td>
 
                     <td>
-                      {formatCurrency(
-                        result.expected_amount
-                      )}
+                      {formatMoney(result.expected_amount, result.expected_currency)}
                     </td>
 
                     <td>
-                      {formatCurrency(
-                        result.actual_amount
-                      )}
+                      {formatMoney(result.actual_amount, result.actual_currency)}
                     </td>
 
                     <td>
@@ -529,9 +505,7 @@ function RunDetails() {
                             : "difference-zero"
                         }
                       >
-                        {formatCurrency(
-                          result.difference
-                        )}
+                        {formatMoney(result.difference, result.expected_currency)}
                       </span>
                     </td>
 

@@ -8,14 +8,13 @@ BACKEND = ROOT / "backend"
 
 sys.path.insert(0, str(BACKEND))
 
-from app.db.session import SessionLocal
+from app.db.workspace import workspace_session
+from app.models.ownership import DEMO_ORGANIZATION_ID
 from app.services.reconciliation.intelligence import analyze_all_exceptions
 
 
 def main():
-    db = SessionLocal()
-
-    try:
+    with workspace_session(DEMO_ORGANIZATION_ID) as db:
         results = analyze_all_exceptions(db)
 
         print("\n===== RAZORRECON EXCEPTION INTELLIGENCE =====")
@@ -44,8 +43,6 @@ def main():
             print(f"Action: {result['recommended_action']}")
             print(f"Root Cause: {result['root_cause']}")
 
-    finally:
-        db.close()
 
 
 if __name__ == "__main__":

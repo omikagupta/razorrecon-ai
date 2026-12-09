@@ -69,9 +69,10 @@ function ExceptionDetails() {
         exceptionId,
         {
           action,
-          reviewer: "ops_user",
+          ...(data.permissions?.demo && { reviewer: "Local synthetic reviewer" }),
           reason: `Exception ${action.toLowerCase()}d after investigation.`,
-        }
+        },
+        data.permissions?.demo,
       );
 
       setReviewMessage(
@@ -214,7 +215,7 @@ function ExceptionDetails() {
         <button
           className="primary-button"
           onClick={handleInvestigation}
-          disabled={investigating}
+          disabled={investigating || !data.permissions?.investigate}
         >
           {investigating
             ? "Investigating..."
@@ -518,7 +519,7 @@ function ExceptionDetails() {
         >
           <button
             className="primary-button"
-            disabled={reviewing}
+            disabled={reviewing || !data.permissions?.review}
             onClick={() =>
               handleReview("APPROVE")
             }
@@ -530,7 +531,7 @@ function ExceptionDetails() {
 
           <button
             className="secondary-button"
-            disabled={reviewing}
+            disabled={reviewing || !data.permissions?.review}
             onClick={() =>
               handleReview("REJECT")
             }
@@ -540,7 +541,7 @@ function ExceptionDetails() {
 
           <button
             className="secondary-button"
-            disabled={reviewing}
+            disabled={reviewing || !data.permissions?.review}
             onClick={() =>
               handleReview("ESCALATE")
             }
@@ -571,7 +572,7 @@ function ExceptionDetails() {
 
                 <span>
                   Reviewer:{" "}
-                  {review.reviewer}
+                  {review.reviewer}{!review.verified_actor_id && " (unverified)"}
                 </span>
 
                 <p>

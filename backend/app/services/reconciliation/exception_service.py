@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
+from app.models.ownership import assert_organization
 
 from app.models.reconciliation import (
     AuditLog,
@@ -80,6 +81,7 @@ class ExceptionService:
         database transaction.
         """
 
+        assert_organization(self.db, exception)
         if exception.status != "OPEN":
             raise ValueError(
                 "Only OPEN exceptions can be reviewed."

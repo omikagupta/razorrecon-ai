@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.models.ownership import assert_organization
 from app.models.financial import (
     Adjustment,
     Fee,
@@ -20,6 +21,7 @@ def analyze_exception(
     The goal is to determine whether the exception can be explained
     automatically or requires human investigation.
     """
+    assert_organization(db, exception)
     payment = (
         db.query(Payment)
         .filter(Payment.payment_id == exception.transaction_id)

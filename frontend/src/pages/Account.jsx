@@ -47,7 +47,7 @@ function SessionPanel() {
     <>
       <p>Signed in as <strong>{account.email}</strong>.</p>
       <p>Workspace role <strong>{account.role}</strong>.</p>
-      <p>Financial workspace access is pending organization authorization.</p>
+      <p><Link to="/">Open financial workspace</Link></p>
       {error && <p role="alert">{error.message}</p>}
       <button type="button" onClick={signOut} disabled={signingOut}>Sign out</button>
     </>

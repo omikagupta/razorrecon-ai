@@ -26,6 +26,7 @@ def test_disabled_workspace_routes_deny_reads_and_mutations(monkeypatch, environ
         )
         for method, route in workspace_routes:
             response = client.request(method, f"/api/v1{route}")
-            assert response.status_code == 403, (method, route, response.text)
+            expected_status = 403 if route.endswith("/review") else 401
+            assert response.status_code == expected_status, (method, route, response.text)
 
         assert client.get("/api/v1/health/live").status_code == 200

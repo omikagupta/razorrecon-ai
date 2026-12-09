@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -8,11 +7,14 @@ from app.models.reconciliation import (
     ReconciliationResult,
     ReconciliationRun,
 )
+from app.services.reconciliation.currency_totals import comparable_difference, currency_totals
 
 
 def create_reconciliation_run(
     db: Session,
     total_records: int = 0,
+    *,
+    run_id: str | None = None,
 ) -> ReconciliationRun:
     """
     Create a new reconciliation run.
@@ -22,7 +24,7 @@ def create_reconciliation_run(
     """
 
     run = ReconciliationRun(
-        run_id=f"RUN_{uuid4().hex[:12].upper()}",
+        run_id=run_id or f"RUN_{uuid4().hex[:12].upper()}",
         status="CREATED",
         total_records=total_records,
         matched_records=0,
@@ -171,7 +173,7 @@ def get_reconciliation_run_details(
         "CURRENCY_MISMATCH": 0,
     }
 
-    total_financial_difference = Decimal("0.00")
+    totals = currency_totals(results)
 
     serialized_results = []
 
@@ -187,15 +189,14 @@ def get_reconciliation_run_details(
 
         status_distribution[status] += 1
 
-        if result.difference is not None:
-            total_financial_difference += abs(
-                Decimal(str(result.difference))
-            )
+        difference = comparable_difference(result)
 
         serialized_results.append(
             {
                 "transaction_id": result.transaction_id,
                 "status": result.status,
+                "expected_currency": result.expected_currency,
+                "actual_currency": result.actual_currency,
                 "expected_amount": (
                     str(result.expected_amount)
                     if result.expected_amount is not None
@@ -207,9 +208,7 @@ def get_reconciliation_run_details(
                     else None
                 ),
                 "difference": (
-                    str(result.difference)
-                    if result.difference is not None
-                    else None
+                    str(difference) if difference is not None else None
                 ),
                 "match_method": result.match_method,
                 "match_confidence": (
@@ -253,9 +252,9 @@ def get_reconciliation_run_details(
                 "CURRENCY_MISMATCH",
                 0,
             ),
-            "total_financial_difference": (
-                f"{total_financial_difference:.2f}"
-            ),
+            "total_financial_difference": totals["total_difference"],
+            "financials_by_currency": totals["by_currency"],
+            "unclassified_amounts": totals["unclassified_amounts"],
         },
         "status_distribution": status_distribution,
         "results": serialized_results,

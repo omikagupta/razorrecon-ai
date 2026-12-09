@@ -124,7 +124,7 @@ def ingest_transactions(
         # -----------------------------------------------------
         # Payment
         # -----------------------------------------------------
-        payment_id = transaction.payment_id
+        payment_id = transaction.payment_id or None
 
         if payment_id and payment_id not in existing_payment_ids:
 

@@ -1,0 +1,196 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from decimal import Decimal
+from secrets import token_urlsafe
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from app.api.v1.accounts import cookie_name, digest, dummy_password_hash
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.db.workspace import workspace_session
+from app.main import app
+from app.models.financial import Merchant, Order, Payment, Settlement
+from app.models.reconciliation import Evidence, ExceptionRecord, HumanReview, ReconciliationRun
+from app.services.reconciliation.engine import run_payment_settlement_reconciliation
+from app.services.reconciliation.matcher import reconcile_payment
+from app.services.reconciliation.persistence import persist_reconciliation_results
+from app.services.reconciliation.run_manager import get_reconciliation_run_details
+
+ORIGIN = "https://recon.example.org"
+API = "/api/v1"
+
+
+def add_membership(db, organization, role):
+    actor, token = uuid4(), token_urlsafe(32)
+    db.execute(text("""
+        INSERT INTO account_users (id, email, password_hash, verified_at)
+        VALUES (:id, :email, :hash, CURRENT_TIMESTAMP)
+    """), {"id": actor, "email": f"{actor}@example.org", "hash": dummy_password_hash})
+    db.execute(text("""
+        INSERT INTO organization_memberships (organization_id, user_id, role)
+        VALUES (:organization, :id, :role)
+    """), {"organization": organization, "id": actor, "role": role})
+    db.execute(text("""
+        INSERT INTO account_sessions (token_hash, organization_id, user_id, expires_at)
+        VALUES (:token, :organization, :id, CURRENT_TIMESTAMP + INTERVAL '20 minutes')
+    """), {"token": digest(token), "organization": organization, "id": actor})
+    return actor, token
+
+
+def populate(organization, name, expected, settlement_currency):
+    now = datetime.now(UTC)
+    with workspace_session(organization) as db:
+        db.add_all([
+            Merchant(merchant_id="MERCHANT", name=name),
+            Order(order_id="ORDER", merchant_id="MERCHANT", currency="INR", amount=expected, status="PAID"),
+            Payment(payment_id="PAY", order_id="ORDER", merchant_id="MERCHANT",
+                    currency="INR", amount=expected, tax_amount=Decimal("1.00"),
+                    status="CAPTURED", payment_timestamp=now),
+            Settlement(settlement_id="SETTLEMENT", payment_id="PAY", merchant_id="MERCHANT",
+                       currency=settlement_currency, amount=Decimal("5.00"), settlement_timestamp=now),
+            ExceptionRecord(exception_id="SHARED", transaction_id="PAY", exception_type="AMOUNT_MISMATCH",
+                            severity="HIGH", status="OPEN", description=name),
+            ExceptionRecord(exception_id=name, transaction_id="PAY", exception_type="AMOUNT_MISMATCH",
+                            severity="HIGH", status="OPEN", description=name),
+            Evidence(exception_id="SHARED", evidence_type="PAYMENT", source_table="payments",
+                     source_record_id="PAY", description=name),
+        ])
+        db.commit()
+        results = run_payment_settlement_reconciliation(db)
+        assert len(results) == 1 and results[0]["payment_amount"] == expected
+        persist_reconciliation_results(db, results, run_id="SHARED-RUN")
+
+
+@pytest.fixture
+def tenants(monkeypatch):
+    monkeypatch.setattr(settings, "account_origin", ORIGIN)
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "enable_synthetic_demo_api", True)
+    monkeypatch.setattr(settings, "llm_provider", "none")
+    first, second = uuid4(), uuid4()
+    with SessionLocal.begin() as db:
+        for organization in (first, second):
+            db.execute(text("INSERT INTO organizations (id, name) VALUES (:id, 'Workspace test')"),
+                       {"id": organization})
+        analyst = add_membership(db, first, "analyst")
+        auditor = add_membership(db, first, "auditor")
+        reviewer = add_membership(db, first, "reviewer")
+        other = add_membership(db, second, "analyst")
+    populate(first, "FIRST-ONLY", Decimal("7.10"), "INR")
+    populate(second, "SECOND-ONLY", Decimal("99.21"), "USD")
+    return first, second, analyst, auditor, reviewer, other
+
+
+def call(token, method, route, **kwargs):
+    headers = {"Origin": ORIGIN, "Cookie": f"{cookie_name()}={token}", **kwargs.pop("headers", {})}
+    with TestClient(app, base_url=ORIGIN) as client:
+        return client.request(method, f"{API}{route}", headers=headers, **kwargs)
+
+
+def test_tenant_http_and_nested_queries(tenants):
+    first, second, (_, analyst), (_, auditor), (actor, reviewer), (_, other) = tenants
+    for token, own, foreign in ((analyst, "FIRST-ONLY", "SECOND-ONLY"), (other, "SECOND-ONLY", "FIRST-ONLY")):
+        page = call(token, "GET", "/exceptions?page=1&page_size=1").json()
+        assert page["total"] == 3 and len(page["exceptions"]) == 1
+        assert call(token, "GET", f"/exceptions/{own}").status_code == 200
+        assert call(token, "GET", f"/exceptions/{foreign}").status_code == 404
+        assert call(token, "GET", f"/exceptions/{foreign}/investigations").status_code == 404
+        details = call(token, "GET", "/exceptions/SHARED").json()
+        assert details["evidence"][0]["description"] == own
+        assert foreign not in str(details)
+        assert call(token, "GET", "/dashboard/exception-trends").status_code == 200
+        assert call(token, "GET", "/exceptions/analytics/summary").json()["total_exceptions"] == 3
+        assert call(token, "GET", "/reconciliation-runs").json()["total"] == 1
+
+    first_financials = call(analyst, "GET", "/dashboard/summary").json()["financials"]
+    second_financials = call(other, "GET", "/dashboard/summary").json()["financials"]
+    assert first_financials["by_currency"]["INR"]["total_difference"] == "2.10"
+    assert second_financials["total_difference"] is None
+    assert second_financials["by_currency"]["INR"]["total_expected_amount"] == "99.21"
+    assert second_financials["by_currency"]["USD"]["total_actual_settlement"] == "5.00"
+    with workspace_session(second) as db:
+        assert get_reconciliation_run_details(db, "SHARED-RUN")["results"][0]["difference"] is None
+
+    assert call(auditor, "POST", "/reconciliation-runs").status_code == 403
+    assert call(auditor, "POST", "/exceptions/SHARED/investigate").status_code == 403
+    assert call(analyst, "POST", "/exceptions/SECOND-ONLY/investigate").status_code == 404
+    assert call(analyst, "POST", "/exceptions/SHARED/investigate",
+                headers={"Origin": "https://foreign.example.org"}).status_code == 403
+    assert call(analyst, "POST", "/exceptions/SHARED/investigate").status_code == 200
+    first_history = call(analyst, "GET", "/exceptions/SHARED/investigations").json()
+    other_history = call(other, "GET", "/exceptions/SHARED/investigations").json()
+    assert first_history["total"] == 1 and other_history["total"] == 0
+
+    def rerun(_):
+        response = call(analyst, "POST", "/reconciliation-runs", headers={"Idempotency-Key": "integration-run"})
+        assert response.status_code == 200, response.text
+        return response.json()["run"]["run_id"]
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        run_a, run_b = workers.map(rerun, (1, 2))
+    assert run_a == run_b
+    assert call(other, "GET", f"/reconciliation-runs/{run_a}").status_code == 404
+    assert call(analyst, "GET", "/reconciliation-runs").json()["total"] == 2
+    assert call(analyst, "GET", "/dashboard/summary").json()["transactions"]["total"] == 1
+
+    decision = {"action": "APPROVE", "reason": "Matched to the scoped payment evidence."}
+    route = "/workspace/exceptions/SHARED/review"
+    assert call(auditor, "POST", route, json=decision).status_code == 403
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(lambda _: call(reviewer, "POST", route, json=decision), (1, 2)))
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    reviewed = call(analyst, "GET", "/exceptions/SHARED").json()
+    assert reviewed["human_reviews"][0]["verified_actor_id"] == str(actor)
+    assert sum(row["verified_actor_id"] == str(actor) for row in reviewed["audit_logs"]) == 1
+    assert call(other, "GET", "/exceptions/SHARED").json()["human_reviews"] == []
+
+    with SessionLocal.begin() as db:
+        db.execute(text("DELETE FROM account_sessions WHERE token_hash = :token"), {"token": digest(analyst)})
+    assert call(analyst, "GET", "/dashboard/summary").status_code == 401
+    assert call(other, "GET", "/dashboard/summary").status_code == 200
+
+
+def test_database_rejects_foreign_ownership_and_duplicate_keys(tenants):
+    first, second, *_ = tenants
+    with SessionLocal.begin() as owner:
+        foreign_reviewer, _ = add_membership(owner, second, "reviewer")
+    with workspace_session(second) as foreign:
+        foreign_payment = foreign.query(Payment).one()
+        foreign_results = run_payment_settlement_reconciliation(foreign)
+    with workspace_session(first) as db:
+        assert db.execute(text("SELECT current_user")).scalar_one() == "razorrecon_workspace"
+        assert db.execute(text("SELECT count(*) FROM payments")).scalar_one() == 1
+        with pytest.raises(DBAPIError):
+            db.execute(text("INSERT INTO merchants (organization_id, merchant_id, name, created_at) "
+                            "VALUES (:org, 'WRONG', 'Foreign', CURRENT_TIMESTAMP)"), {"org": second})
+        db.rollback()
+        assert db.execute(text("SELECT count(*) FROM payments")).scalar_one() == 1
+        db.add(Merchant(merchant_id="MERCHANT", name="Duplicate"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        db.add(Evidence(exception_id="SECOND-ONLY", evidence_type="PAYMENT",
+                        source_table="payments", source_record_id="PAY"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        db.add(Evidence(exception_id="SHARED", evidence_type="PAYMENT",
+                        source_table="payments", source_record_id="missing-payment"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        with pytest.raises(ValueError, match="outside the active organization"):
+            reconcile_payment(db, foreign_payment)
+        with pytest.raises(ValueError, match="active organization"):
+            persist_reconciliation_results(db, foreign_results, run_id="FOREIGN-RESULTS")
+        db.add(HumanReview(exception_id="SHARED", reviewer=str(foreign_reviewer),
+                           verified_actor_id=foreign_reviewer, action="APPROVE"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+        assert db.query(ReconciliationRun).count() == 1

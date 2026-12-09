@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.ai.investigation.exception_analyzer import (
     investigate_exception,
 )
-from app.db.session import SessionLocal
+from app.api.v1.workspace_access import OPERATIONS_ROLES, legacy_demo_workspace, operate_workspace, read_workspace
 from app.models.reconciliation import (
     AuditLog,
     Evidence,
@@ -45,14 +45,6 @@ router = APIRouter(
 # =========================================================
 # DATABASE DEPENDENCY
 # =========================================================
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 # =========================================================
 # REQUEST MODELS
@@ -220,7 +212,7 @@ def list_exceptions(
         le=100,
         description="Number of exceptions per page.",
     ),
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     List reconciliation exceptions with filtering and pagination.
@@ -304,7 +296,7 @@ def list_exceptions(
 
 @router.get("/analytics/summary")
 def exception_analytics(
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return exception and financial analytics
@@ -324,7 +316,7 @@ def exception_analytics(
 )
 def get_investigation_history(
     exception_id: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return all persisted AI investigation records
@@ -385,7 +377,7 @@ def get_investigation_history(
 @router.get("/{exception_id}")
 def get_exception(
     exception_id: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return complete investigation information
@@ -450,6 +442,11 @@ def get_exception(
             "resolved_at": exception.resolved_at,
         },
         "intelligence": intelligence,
+        "permissions": {
+            "investigate": db.info.get("workspace_role") in OPERATIONS_ROLES,
+            "review": db.info.get("workspace_role") == "reviewer" or db.info.get("workspace_demo", False),
+            "demo": db.info.get("workspace_demo", False),
+        },
         "evidence": [
             {
                 "id": item.id,
@@ -502,7 +499,7 @@ def get_exception(
 )
 def investigate_exception_endpoint(
     exception_id: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(operate_workspace),
 ) -> InvestigationResponse:
     """
     Perform a production-grade investigation of an exception.
@@ -586,7 +583,7 @@ def investigate_exception_endpoint(
 def review_exception(
     exception_id: str,
     review: HumanReviewRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(legacy_demo_workspace),
 ) -> HumanReviewResponse:
     """
     Record a review in the contained synthetic workspace.

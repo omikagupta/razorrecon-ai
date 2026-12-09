@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
 
 import { getDashboardAnalytics, runReconciliation } from "../services/api.js";
+import { formatTotals } from "../services/money.js";
 
 function percent(value) {
   return `${((Number(value) || 0) * 100).toFixed(1)}%`;
@@ -10,13 +11,6 @@ function percent(value) {
 
 function number(value) {
   return Number(value || 0).toLocaleString("en-IN");
-}
-
-function currency(value) {
-  return `INR ${Number(value || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 function Dashboard() {
@@ -93,7 +87,7 @@ function Dashboard() {
       )}
 
       <div className="stats-grid">
-        <div className="stat-card"><span>Financial exposure</span><h2>{currency(financials.total_difference)}</h2><small>Absolute unresolved variance</small></div>
+        <div className="stat-card"><span>Financial exposure</span><h2>{formatTotals(financials.by_currency, "total_difference")}</h2><small>Absolute unresolved variance</small></div>
         <div className="stat-card"><span>Open exceptions</span><h2>{number(exceptions.open)}</h2><small>{number(exceptions.high_severity)} high · {number(exceptions.critical_severity)} critical</small></div>
         <div className="stat-card"><span>Match rate</span><h2>{percent(transactions.match_rate)}</h2><small>{number(transactions.matched)} of {number(transactions.total)} transactions</small></div>
         <div className="stat-card"><span>Resolution rate</span><h2>{percent(exceptions.resolution_rate)}</h2><small>{number(exceptions.resolved)} resolved</small></div>
@@ -106,7 +100,7 @@ function Dashboard() {
             <div className="severity-item"><span>Matched</span><strong>{number(transactions.matched)}</strong></div>
             <div className="severity-item"><span>Amount mismatch</span><strong>{number(transactions.amount_mismatch)}</strong></div>
             <div className="severity-item"><span>Missing settlement</span><strong>{number(transactions.missing_settlement)}</strong></div>
-            <div className="severity-item"><span>Total expected</span><strong>{currency(financials.total_expected_amount)}</strong></div>
+            <div className="severity-item"><span>Total expected</span><strong>{formatTotals(financials.by_currency, "total_expected_amount")}</strong></div>
           </div>
         </section>
         <section className="panel-card">

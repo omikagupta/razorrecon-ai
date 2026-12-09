@@ -26,6 +26,8 @@ def run_payment_settlement_reconciliation(
             db=db,
             payment=payment,
         )
+        if "organization_id" in db.info:
+            result["organization_id"] = payment.organization_id
 
         results.append(result)
 

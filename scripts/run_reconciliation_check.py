@@ -8,7 +8,8 @@ BACKEND_PATH = os.path.join(PROJECT_ROOT, "backend")
 if BACKEND_PATH not in sys.path:
     sys.path.insert(0, BACKEND_PATH)
 
-from app.db.session import SessionLocal
+from app.db.workspace import workspace_session
+from app.models.ownership import DEMO_ORGANIZATION_ID
 from app.services.reconciliation.engine import (
     reconciliation_summary,
     run_payment_settlement_reconciliation,
@@ -16,9 +17,7 @@ from app.services.reconciliation.engine import (
 
 
 def main():
-    db = SessionLocal()
-
-    try:
+    with workspace_session(DEMO_ORGANIZATION_ID) as db:
         results = run_payment_settlement_reconciliation(db)
 
         summary = reconciliation_summary(results)
@@ -39,8 +38,6 @@ def main():
                 f"Settlement: {result['settlement_amount']}"
             )
 
-    finally:
-        db.close()
 
 
 if __name__ == "__main__":
