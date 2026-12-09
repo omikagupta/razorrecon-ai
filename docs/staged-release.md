@@ -8,6 +8,21 @@ it, and eight ingestion tests hit a regression that passed payment tax to the
 order constructor. The initial Windows test run exited before collection
 because Windows Application Control blocked SQLAlchemy's native extension.
 
+With disposable PostgreSQL 16 migrated and seeded through the corrected
+ingestion script, the archived baseline still failed the same eight ingestion
+tests and passed the other 177. The changed checkout passed all 187 tests,
+including the 185 original test cases and two workspace boundary cases.
+The seeded run used `alembic -c backend/alembic.ini upgrade head`,
+`python scripts/ingest_transactions.py`, `python scripts/persist_reconciliation.py`
+and `python -m pytest -p no:cacheprovider --tb=short`.
+
+Frontend lint completed with nine warnings, TypeScript and Vite built
+successfully, and `npm audit` reported zero vulnerabilities at verification
+time. Both Compose images built. A local smoke test verified migration startup,
+the proxied readiness and dashboard endpoints, SPA deep linking, and the
+absence of PostgreSQL host bindings. The smoke test used a temporary subnet
+override after the Docker host ran out of default network address pools.
+
 ## Verified gaps
 
 | Area | Finding at baseline | Release consequence |

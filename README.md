@@ -894,13 +894,15 @@ Only `.env.example` should be committed.
 
 RazorRecon AI uses pytest for automated testing.
 
-The current full test suite has been verified with:
+The full suite was verified in a disposable PostgreSQL 16 environment:
 
 ```text
-185 passed
+187 passed
 ```
 
-Run the complete suite:
+The API integration tests expect a migrated and seeded test database. See the
+[staged release assessment](docs/staged-release.md) for the verification
+commands and baseline comparison. Run the complete suite:
 
 ```bash
 python -m pytest
@@ -1234,7 +1236,7 @@ This demonstrates the complete financial investigation lifecycle rather than onl
 * [x] Docker Compose
 * [x] Full-stack Docker verification
 * [x] Automated testing
-* [x] 185 passing tests
+* [x] 187 passing tests against the seeded verification environment
 * [x] Git repository cleanup
 
 ## Current Phase
