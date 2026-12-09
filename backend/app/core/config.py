@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     # API / Security
     cors_origins: str = "http://localhost:5173"
+    enable_synthetic_demo_api: bool = False
 
     @field_validator("app_env")
     @classmethod

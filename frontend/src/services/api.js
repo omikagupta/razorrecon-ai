@@ -1,6 +1,6 @@
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  "https://razorrecon-ai-2.onrender.com/api/v1";
+  "/api/v1";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -26,6 +26,7 @@ async function request(path, options = {}) {
       throw new Error(
         payload?.detail?.message ||
           payload?.detail ||
+          payload?.message ||
           `Request failed (${response.status}).`
       );
     }

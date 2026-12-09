@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -95,11 +95,16 @@ def api_root():
 # Do NOT add prefix= here.
 # =========================================================
 
-app.include_router(dashboard_router)
+def require_synthetic_demo():
+    if settings.app_env == "production" or not settings.enable_synthetic_demo_api:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The synthetic workspace API is disabled in this environment.",
+        )
 
-app.include_router(exceptions_router)
 
-app.include_router(reconciliation_runs_router)
+for router in (dashboard_router, exceptions_router, reconciliation_runs_router):
+    app.include_router(router, dependencies=[Depends(require_synthetic_demo)])
 
 
 # =========================================================
@@ -159,7 +164,7 @@ def liveness_check():
     "/api/v1/health/ready",
     tags=["Health"],
 )
-def readiness_check():
+def readiness_check(response: Response):
     """
     Readiness check.
 
@@ -177,6 +182,7 @@ def readiness_check():
         }
 
     except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {
             "status": "not_ready",
             "service": "RazorRecon AI",

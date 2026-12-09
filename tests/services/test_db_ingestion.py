@@ -83,7 +83,7 @@ def test_complete_transaction_is_inserted(db):
 
     assert db.query(Merchant).count() == 1
     assert db.query(Order).count() == 1
-    assert db.query(Payment).count() == 1
+    assert db.query(Payment).one().tax_amount == Decimal("3.60")
     assert db.query(Settlement).count() == 1
     assert db.query(Refund).count() == 1
     assert db.query(Fee).count() == 1

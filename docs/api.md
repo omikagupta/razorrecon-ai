@@ -2,6 +2,10 @@
 
 Base URL: `http://localhost:8000`. Interactive OpenAPI documentation is available at `/docs` while the backend is running.
 
+Workspace routes return HTTP `403` unless the synthetic API is enabled in development or testing. Production always denies these routes. The review request below is the local demo contract and its reviewer field is user-supplied demo text.
+
+`GET /api/v1/health/ready` returns HTTP `200` when the database probe succeeds and `503` when it fails. `GET /api/v1/health/live` checks the process independently.
+
 ## Dashboard
 
 | Method and path | Query/body | 200 response |

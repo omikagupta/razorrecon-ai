@@ -784,6 +784,17 @@ http://localhost:8000/docs
 
 Docker Compose is the recommended way to run the complete stack.
 
+Copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD` to a generated local
+password and set `DATABASE_URL` to the matching SQLAlchemy URL, using `postgres`
+as the host. URL-encode any reserved characters in the password. For a local
+synthetic workspace, set `ENABLE_SYNTHETIC_DEMO_API=true`.
+
+Compose binds the UI and API to IPv4 loopback and keeps PostgreSQL on the
+Compose network. PostgreSQL only applies initialization credentials to a new
+data directory. For an existing volume, rotate the database role password and
+update the connection configuration together. Preserve the volume and verify
+access after rotation.
+
 Build the services:
 
 ```bash
@@ -956,6 +967,11 @@ Other reliability mechanisms include:
 
 RazorRecon AI follows production-minded security principles appropriate for an engineering prototype.
 
+The workspace API is disabled by default and denied in `APP_ENV=production`.
+The explicit development opt-in is for local synthetic data. Demo reviews
+still carry a user-supplied attribution label. Identity, tenant boundaries,
+and role enforcement are tracked in the [staged release assessment](docs/staged-release.md).
+
 ## Secrets
 
 Secrets are supplied through environment variables.
@@ -1012,7 +1028,8 @@ Confirms that the application process is alive.
 GET /api/v1/health/ready
 ```
 
-Confirms that the application can reach the database.
+Returns HTTP `200` when the database responds and `503` when the database
+probe fails. Use `/health/live` for a process-only check.
 
 ## Request Logging
 

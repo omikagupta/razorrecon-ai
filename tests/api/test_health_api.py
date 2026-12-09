@@ -81,7 +81,7 @@ def test_readiness_check_database_unhealthy(mock_connect):
 
     response = client.get("/api/v1/health/ready")
 
-    assert response.status_code == 200
+    assert response.status_code == 503
 
     data = response.json()
 
