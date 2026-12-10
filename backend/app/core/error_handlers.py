@@ -56,11 +56,10 @@ def http_exception_handler(
             payload.setdefault("request_id", request_id)
 
         logger.warning(
-            "http_exception request_id=%s method=%s path=%s "
+            "http_exception request_id=%s method=%s "
             "status_code=%s error=%s",
             request_id,
             request.method,
-            request.url.path,
             exc.status_code,
             payload.get("error", "HTTP_ERROR"),
         )
@@ -109,10 +108,9 @@ def validation_exception_handler(
         payload["request_id"] = request_id
 
     logger.warning(
-        "validation_error request_id=%s path=%s errors=%s",
+        "validation_error request_id=%s error_count=%s",
         request_id,
-        request.url.path,
-        safe_errors,
+        len(safe_errors),
     )
 
     return JSONResponse(
@@ -129,11 +127,11 @@ def unhandled_exception_handler(
 
     request_id = _get_request_id(request)
 
-    logger.exception(
-        "unhandled_exception request_id=%s method=%s path=%s",
+    logger.error(
+        "unhandled_exception request_id=%s method=%s error_type=%s",
         request_id,
         request.method,
-        request.url.path,
+        type(exc).__name__,
     )
 
     payload = {

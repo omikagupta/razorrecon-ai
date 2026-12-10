@@ -2,11 +2,11 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy.orm import Session
 
-from app.api.v1.accounts import require_account, require_account_origin
+from app.api.v1.accounts import require_account, require_account_origin, session_token
 from app.db.workspace import workspace_session
 from app.models.reconciliation import ExceptionRecord
 from app.services.reconciliation.exception_service import ExceptionService
@@ -26,8 +26,8 @@ def require_reviewer(account: Annotated[dict, Depends(require_account)]):
     return account
 
 
-def review_workspace(account=Depends(require_reviewer)):
-    with workspace_session(account["organization_id"]) as db:
+def review_workspace(request: Request, account=Depends(require_reviewer)):
+    with workspace_session(account["organization_id"], session_token(request)) as db:
         yield db
 
 

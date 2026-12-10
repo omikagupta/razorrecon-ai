@@ -1,8 +1,9 @@
 import os
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -16,6 +17,8 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str
+    workspace_database_url: str | None = None
+    account_smtp_ca_file: str | None = None
 
     # AI
     llm_provider: str = "none"
@@ -31,6 +34,16 @@ class Settings(BaseSettings):
     account_smtp_from: str = ""
     account_smtp_user: str = ""
     account_smtp_password: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def require_production_runtime_roles(self):
+        if self.app_env == "production" and (
+            not self.workspace_database_url
+            or make_url(self.workspace_database_url).username != "razorrecon_finance"
+            or make_url(self.database_url).username != "razorrecon_account"
+        ):
+            raise ValueError("Production requires separate account and financial runtime database roles.")
+        return self
 
     @field_validator("app_env")
     @classmethod
@@ -70,6 +83,7 @@ class Settings(BaseSettings):
         env_file=None,
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
 

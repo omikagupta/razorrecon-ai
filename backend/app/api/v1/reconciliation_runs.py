@@ -74,7 +74,7 @@ def run_reconciliation(
         )
 
     except Exception as exc:
-        logger.exception("reconciliation_failed")
+        logger.error("reconciliation_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail={

@@ -3,16 +3,16 @@ from uuid import UUID
 
 from sqlalchemy import event, text
 
-from app.db.session import SessionLocal
+from app.db.session import WorkspaceSessionLocal
 from app.models.ownership import OrganizationOwned
 
 
 @contextmanager
-def workspace_session(organization_id: UUID):
+def workspace_session(organization_id: UUID, session_digest: bytes | None = None):
     """Bind each transaction, including those after a service commit."""
     if not isinstance(organization_id, UUID):
         raise TypeError("A verified organization UUID is required.")
-    with SessionLocal(info={"organization_id": organization_id}) as db:
+    with WorkspaceSessionLocal(info={"organization_id": organization_id}) as db:
         @event.listens_for(db, "after_begin")
         def apply_scope(session, transaction, connection):
             if not transaction.nested:
@@ -20,6 +20,10 @@ def workspace_session(organization_id: UUID):
                 connection.execute(
                     text("SELECT set_config('razorrecon.organization_id', :organization, true)"),
                     {"organization": str(organization_id)},
+                )
+                connection.execute(
+                    text("SELECT set_config('razorrecon.session_digest', :digest, true)"),
+                    {"digest": session_digest.hex() if session_digest else ""},
                 )
 
         @event.listens_for(db, "before_flush")

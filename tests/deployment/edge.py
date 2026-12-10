@@ -1,0 +1,196 @@
+import hashlib
+import os
+import re
+import secrets
+import socket
+import ssl
+import time
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import httpx
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
+
+ORIGIN = "https://razorrecon.test:8443"
+TLS = ssl.create_default_context(cafile="/tls/ca.crt")
+account_email = f"{uuid4()}@example.org"
+password = "synthetic deployment verification password"
+admin = create_engine(os.environ["VERIFY_MIGRATION_DSN"], hide_parameters=True)
+account_engine = create_engine(os.environ["VERIFY_ACCOUNT_DSN"], hide_parameters=True)
+finance = create_engine(os.environ["VERIFY_FINANCE_DSN"], pool_size=1, max_overflow=0, hide_parameters=True)
+cookie_name = "__Host-razorrecon_session"
+
+
+def post(client, path, payload, status, origin=ORIGIN):
+    # Normal sequential actions stay below the single-edge burst limit.
+    time.sleep(0.55)
+    response = client.post(f"/api/v1/accounts/{path}", json=payload, headers={"Origin": origin})
+    assert response.status_code == status, (path, response.status_code)
+    return response
+
+
+def receive(path, consumed):
+    with httpx.Client(base_url="http://smtp-capture:8025", timeout=3) as capture:
+        for _ in range(25):
+            response = capture.get("/api/v1/messages")
+            response.raise_for_status()
+            for metadata in response.json()["messages"]:
+                if metadata["ID"] in consumed:
+                    continue
+                message = capture.get(f"/api/v1/message/{metadata['ID']}")
+                message.raise_for_status()
+                match = re.search(rf"/{path}#token=([A-Za-z0-9_-]{{43}})", message.json()["Text"])
+                if match:
+                    consumed.add(metadata["ID"])
+                    return match.group(1)
+            time.sleep(0.25)
+    raise AssertionError(f"SMTP capture did not receive a {path} message")
+
+
+def assert_denied(engine, sql):
+    with engine.begin() as connection:
+        try:
+            connection.execute(text(sql))
+        except DBAPIError as error:
+            assert error.orig.pgcode == "42501"
+            return
+        raise AssertionError("Privileged statement unexpectedly succeeded")
+
+
+def seed_and_check_rls(client, organization):
+    foreign = uuid4()
+    with admin.begin() as db:
+        db.execute(text("INSERT INTO organizations (id, name) VALUES (:org, 'Foreign')"), {"org": foreign})
+        for owner, label in ((organization, "Own"), (foreign, "Foreign")):
+            db.execute(text("""
+                INSERT INTO merchants (organization_id, merchant_id, name, created_at)
+                VALUES (:org, 'OVERLAPPING', :label, CURRENT_TIMESTAMP)
+            """), {"org": owner, "label": label})
+            db.execute(text("""
+                INSERT INTO orders (organization_id, order_id, merchant_id, amount, currency, status, created_at)
+                VALUES (:org, 'ORDER', 'OVERLAPPING', 100.00, 'INR', 'PAID', CURRENT_TIMESTAMP)
+            """), {"org": owner})
+            db.execute(text("""
+                INSERT INTO payments (organization_id, payment_id, order_id, merchant_id, amount, tax_amount,
+                                      currency, status, payment_timestamp)
+                VALUES (:org, 'PAYMENT', 'ORDER', 'OVERLAPPING', 100.00, 0.00, 'INR', 'CAPTURED', CURRENT_TIMESTAMP)
+            """), {"org": owner})
+    run = client.post("/api/v1/reconciliation-runs", headers={"Origin": ORIGIN, "Idempotency-Key": "edge-smoke"})
+    assert run.status_code == 200, run.status_code
+    assert run.json()["run"]["total_records"] == 1
+    assert_denied(account_engine, "SET ROLE razorrecon_workspace")
+    assert_denied(account_engine, "SELECT id FROM merchants")
+    assert_denied(finance, "SET ROLE razorrecon_migrator")
+    assert_denied(finance, "SET ROLE razorrecon_account")
+    assert_denied(finance, "SELECT token_hash FROM account_sessions")
+    assert_denied(finance, "SELECT id FROM merchants")
+    token = hashlib.sha256(client.cookies[cookie_name].encode()).hexdigest()
+    with finance.connect() as scoped:
+        pid = scoped.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        scoped.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+        scoped.execute(text("SELECT set_config('razorrecon.organization_id', :org, true)"), {"org": str(organization)})
+        assert scoped.execute(text("SELECT count(*) FROM merchants")).scalar_one() == 0
+        scoped.execute(text("SELECT set_config('razorrecon.session_digest', :digest, true)"), {"digest": token})
+        assert scoped.execute(text("SELECT name FROM merchants")).scalars().all() == ["Own"]
+        scoped.execute(text("SELECT set_config('razorrecon.organization_id', :org, true)"), {"org": str(foreign)})
+        assert scoped.execute(text("SELECT count(*) FROM merchants")).scalar_one() == 0
+        scoped.rollback()
+    with finance.begin() as reused:
+        assert reused.execute(text("SELECT pg_backend_pid()")).scalar_one() == pid
+        assert reused.execute(text("SELECT current_user")).scalar_one() == "razorrecon_finance"
+        reused.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+        assert reused.execute(text("SELECT count(*) FROM merchants")).scalar_one() == 0
+        reused.execute(text("SET LOCAL row_security=off"))
+        try:
+            reused.execute(text("SELECT name FROM merchants"))
+        except DBAPIError as error:
+            assert error.orig.pgcode == "42501"
+        else:
+            raise AssertionError("row_security=off did not fail closed")
+    with finance.connect() as scoped:
+        scoped.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+        scoped.execute(text("RESET ROLE"))
+        assert scoped.execute(text("SELECT current_user")).scalar_one() == "razorrecon_finance"
+    with finance.begin() as scoped:
+        scoped.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+        scoped.execute(text("SELECT set_config('razorrecon.session_digest', :digest, true)"), {"digest": token})
+    with finance.begin() as reused:
+        assert reused.execute(text("SELECT current_user")).scalar_one() == "razorrecon_finance"
+        assert not reused.execute(text("SELECT current_setting('razorrecon.session_digest', true)")).scalar_one()
+    print("PASS: runtime login grants, session-bound PostgreSQL RLS, direct role bypass, rollback and connection reuse")
+
+
+def run():
+    captured = set()
+    with httpx.Client(base_url=ORIGIN, verify=TLS, timeout=6) as edge:
+        redirect = httpx.get("http://razorrecon.test:8080/login", follow_redirects=False)
+        assert redirect.status_code == 308 and redirect.headers["Location"] == f"{ORIGIN}/login"
+        assert edge.get("/login").headers["strict-transport-security"]
+        assert edge.get("/internal/metrics").status_code == 404
+        assert edge.get("/api/v1/health/ready").status_code == 200
+        assert edge.get("/api/v1/dashboard/summary").status_code == 401
+        post(edge, "register", {"email": account_email}, 403, "https://other.example.org")
+        generic = post(edge, "register", {"email": account_email}, 202).json()
+        verification = receive("verify-email", captured)
+        post(edge, "verify-email", {"token": verification, "password": password}, 204)
+        post(edge, "verify-email", {"token": verification, "password": password}, 400)
+        login = post(edge, "login", {"email": account_email, "password": password}, 204)
+        cookie = login.headers["Set-Cookie"]
+        assert cookie.startswith(cookie_name + "=")
+        assert all(attr in cookie for attr in ("Secure", "HttpOnly", "SameSite=lax", "Path=/"))
+        assert "Domain=" not in cookie
+        session = edge.get("/api/v1/accounts/session")
+        assert session.status_code == 200
+        organization = session.json()["organization_id"]
+        assert edge.get("/api/v1/dashboard/summary").status_code == 200
+        seed_and_check_rls(edge, organization)
+        assert post(edge, "register", {"email": account_email}, 202).json() == generic
+        unknown = post(edge, "forgot-password", {"email": f"{uuid4()}@example.org"}, 202).json()
+        assert post(edge, "forgot-password", {"email": account_email}, 202).json() == unknown
+        expired = receive("reset-password", captured)
+        with admin.begin() as db:
+            db.execute(text("UPDATE account_challenges SET expires_at = CURRENT_TIMESTAMP "
+                            "WHERE token_hash = :digest"), {"digest": hashlib.sha256(expired.encode()).digest()})
+        post(edge, "reset-password", {"token": expired, "password": password + " new"}, 400)
+        post(edge, "forgot-password", {"email": account_email}, 202)
+        recovery = receive("reset-password", captured)
+        post(edge, "reset-password", {"token": recovery, "password": password + " new"}, 204)
+        assert edge.get("/api/v1/accounts/session").status_code == 401
+        post(edge, "reset-password", {"token": recovery, "password": password + " new"}, 400)
+        post(edge, "login", {"email": account_email, "password": password + " new"}, 204)
+        print("PASS: HTTPS redirect and cookies, Origin enforcement, TLS SMTP capture, expiry, replay and revocation")
+
+        oversized = edge.post("/api/v1/accounts/login", content=b"x" * 17000, headers={"Origin": ORIGIN})
+        assert oversized.status_code == 413
+
+    def burst(i):
+        with httpx.Client(base_url=ORIGIN, verify=TLS, timeout=12) as client:
+            action = "login" if i % 2 else "register"
+            payload = {"email": f"{uuid4()}@example.org"}
+            if action == "login":
+                payload["password"] = secrets.token_urlsafe(16)
+            return action, client.post(
+                f"/api/v1/accounts/{action}", json=payload,
+                headers={"Origin": ORIGIN, "X-Forwarded-For": f"192.0.2.{i+1}", "Forwarded": "for=203.0.113.2"},
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        statuses = list(pool.map(burst, range(24)))
+    assert ("login", 429) in statuses and ("register", 429) in statuses, statuses
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+        route.connect(("razorrecon.test", 8443))
+        client_ip = route.getsockname()[0]
+    with admin.connect() as db:
+        real = hashlib.sha256(f"login:address:{client_ip}".encode()).digest()
+        spoofed = hashlib.sha256(b"login:address:192.0.2.2").digest()
+        assert db.execute(text("SELECT count(*) FROM account_attempt_windows WHERE subject_hash = :hash"),
+                          {"hash": real}).scalar_one() > 0
+        assert db.execute(text("SELECT count(*) FROM account_attempt_windows WHERE subject_hash = :hash"),
+                          {"hash": spoofed}).scalar_one() == 0
+    assert "razorrecon_http_requests_total" in httpx.get("http://backend:8000/internal/metrics").text
+    print("PASS: 16 KiB body limit, concurrent registration/login throttling, trusted edge IP and private metrics")
+
+
+if __name__ == "__main__":
+    run()

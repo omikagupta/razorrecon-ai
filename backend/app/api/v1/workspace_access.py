@@ -1,6 +1,6 @@
 from fastapi import Depends, HTTPException, Request
 
-from app.api.v1.accounts import Database, cookie_name, require_account, require_account_origin
+from app.api.v1.accounts import Database, cookie_name, require_account, require_account_origin, session_token
 from app.core.config import settings
 from app.db.workspace import workspace_session
 from app.models.ownership import DEMO_ORGANIZATION_ID
@@ -18,8 +18,9 @@ def workspace_principal(request: Request, db: Database):
     return require_account(request, db)
 
 
-def read_workspace(account=Depends(workspace_principal)):
-    with workspace_session(account["organization_id"]) as db:
+def read_workspace(request: Request, account=Depends(workspace_principal)):
+    digest = None if account.get("demo") else session_token(request)
+    with workspace_session(account["organization_id"], digest) as db:
         db.info["workspace_role"] = account["role"]
         db.info["workspace_demo"] = account.get("demo", False)
         yield db
@@ -30,7 +31,8 @@ def operate_workspace(request: Request, account=Depends(workspace_principal)):
         require_account_origin(request)
     if account["role"] not in OPERATIONS_ROLES:
         raise HTTPException(403, "Reconciliation operations permission is required.")
-    with workspace_session(account["organization_id"]) as db:
+    digest = None if account.get("demo") else session_token(request)
+    with workspace_session(account["organization_id"], digest) as db:
         yield db
 
 

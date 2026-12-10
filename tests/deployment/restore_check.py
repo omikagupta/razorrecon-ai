@@ -1,0 +1,44 @@
+import os
+
+from sqlalchemy import create_engine, text
+
+FINANCIAL = (
+    "merchants", "orders", "payments", "settlements", "fees", "refunds", "adjustments",
+    "reconciliation_runs", "reconciliation_results", "exceptions", "evidence",
+    "investigations", "human_reviews", "audit_logs",
+)
+IDENTITY = ("organizations", "account_users", "organization_memberships", "account_sessions",
+            "account_challenges", "account_attempt_windows")
+
+
+def fingerprints(dsn):
+    engine = create_engine(dsn, hide_parameters=True)
+    with engine.connect() as db:
+        ownership = db.execute(text("""
+            SELECT count(DISTINCT organization_id) FROM merchants
+        """)).scalar_one()
+        assert ownership >= 2
+        finance_rows = db.execute(text("SELECT count(*) FROM reconciliation_results")).scalar_one()
+        assert finance_rows >= 1
+        accounts = db.execute(text("SELECT count(*) FROM account_users WHERE verified_at IS NOT NULL")).scalar_one()
+        assert accounts >= 1
+        rls = db.execute(text("""
+            SELECT count(DISTINCT tablename) FROM pg_policies
+            WHERE policyname = 'live_runtime_session' AND schemaname = 'public'
+        """)).scalar_one()
+        assert rls == len(FINANCIAL)
+        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "29bdc769e823"
+        return {
+            table: db.execute(text(f"""
+                SELECT count(*), md5(string_agg(to_jsonb(row)::text, chr(10) ORDER BY to_jsonb(row)::text))
+                FROM {table} AS row
+            """)).one()
+            for table in (*FINANCIAL, *IDENTITY, "alembic_version")
+        }
+
+
+if __name__ == "__main__":
+    original = fingerprints(os.environ["VERIFY_MIGRATION_DSN"])
+    restored = fingerprints(os.environ["VERIFY_RESTORE_DSN"])
+    assert restored == original, [table for table in original if original[table] != restored[table]]
+    print(f"PASS: encrypted restore matched {len(original)} table fingerprints, two organizations and the migrated schema")

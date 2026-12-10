@@ -122,7 +122,7 @@ def deliver_challenge(email: str, path: str, token: str):
     try:
         with smtplib.SMTP_SSL(
             settings.account_smtp_host, settings.account_smtp_port,
-            timeout=5, context=ssl.create_default_context(),
+            timeout=5, context=ssl.create_default_context(cafile=settings.account_smtp_ca_file or None),
         ) as mail:
             if settings.account_smtp_user:
                 mail.login(settings.account_smtp_user, settings.account_smtp_password.get_secret_value())
@@ -262,7 +262,6 @@ def require_account(request: Request, db: Database):
         JOIN account_users u ON u.id = s.user_id
         JOIN organization_memberships m ON m.user_id = s.user_id AND m.organization_id = s.organization_id
         WHERE s.token_hash = :token AND s.expires_at > CURRENT_TIMESTAMP AND u.verified_at IS NOT NULL
-        FOR SHARE OF s, m
     """), {"token": session_token(request)}).mappings().first()
     if account is None:
         raise HTTPException(401, "Sign in to continue.")

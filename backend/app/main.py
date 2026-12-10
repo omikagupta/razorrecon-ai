@@ -2,6 +2,7 @@
 from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
 from app.api.v1.accounts import router as accounts_router
 
@@ -17,8 +18,11 @@ from app.core.error_handlers import (
     unhandled_exception_handler,
     validation_exception_handler,
 )
-from app.core.request_logging import RequestLoggingMiddleware
-from app.db.session import engine
+from app.core.request_logging import RequestLoggingMiddleware, get_metrics
+from app.core.logging import configure_logging
+from app.db.session import WorkspaceSessionLocal, engine
+
+configure_logging()
 
 
 # =========================================================
@@ -104,6 +108,11 @@ app.include_router(accounts_router)
 app.include_router(workspace_reviews_router)
 
 
+@app.get("/internal/metrics", include_in_schema=False, response_class=PlainTextResponse)
+def metrics():
+    return get_metrics()
+
+
 # =========================================================
 # HEALTH CHECKS
 # =========================================================
@@ -171,6 +180,9 @@ def readiness_check(response: Response):
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
+        if settings.workspace_database_url:
+            with WorkspaceSessionLocal.begin() as db:
+                db.execute(text("SET LOCAL ROLE razorrecon_workspace"))
 
         return {
             "status": "ready",
