@@ -23,6 +23,9 @@ async function request(path, options = {}) {
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (response.status === 401 && !path.startsWith("/accounts/")) {
+        window.dispatchEvent(new Event("maritime:unauthorized"));
+      }
       const error = new Error(
         payload?.detail?.message ||
           payload?.detail ||

@@ -76,6 +76,21 @@ def verify_telemetry(env):
     print("PASS: structured edge and API telemetry with no test credentials or token links", flush=True)
 
 
+def verify_browser(env):
+    browser_env = {
+        **env,
+        "BROWSER_FIXTURE_EMAIL": "browser-fixture@example.org",
+        "BROWSER_FIXTURE_PASSWORD": secrets.token_urlsafe(24),
+    }
+    docker(*COMPOSE, "run", "--rm", "-e", "BROWSER_FIXTURE_EMAIL",
+           "-e", "BROWSER_FIXTURE_PASSWORD", "verify", "python", "/verification/browser_fixture.py",
+           env=browser_env)
+    subprocess.run(
+        ["node", "node_modules/@playwright/test/cli.js", "test"],
+        check=True, cwd=ROOT / "frontend", env=browser_env,
+    )
+
+
 def main():
     if docker("ps", "-a", "--filter", f"label=com.docker.compose.project={PROJECT}",
               "-q", capture=True).stdout.strip():
@@ -125,6 +140,8 @@ def main():
             docker(*COMPOSE, "run", "--rm", "verify", "python", "/verification/restore_check.py", env=env)
             print(f"Restore and fingerprint verification took {time.monotonic() - restore_start:.1f}s "
                   "for this disposable fixture.", flush=True)
+            if env.get("PRIVATE_BROWSER_CHECKS") == "1":
+                verify_browser(env)
         finally:
             docker("stop", RESTORE, capture=True, check=False)
             docker(*COMPOSE, "down", "--volumes", env=env)

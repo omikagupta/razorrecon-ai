@@ -1,5 +1,12 @@
 # RazorRecon AI
 
+**Maritime Ledger** is the multi-page product website and workspace for
+RazorRecon AI. Start at `/` for the product, security and documentation pages.
+Sign in to `/app` for reconciliation runs, exceptions, evidence and review.
+See the [website route and design guide](docs/maritime-ledger.md), and use the
+[private deployment guide](docs/production-deployment.md) for isolated HTTPS
+verification. Public release remains on hold.
+
 ### AI Finance Controller for Merchant Payment Reconciliation
 
 RazorRecon AI is an AI-assisted financial reconciliation platform designed to help finance and operations teams identify, investigate, and resolve discrepancies between merchant payment records and settlement records.
@@ -897,7 +904,7 @@ RazorRecon AI uses pytest for automated testing.
 The full suite was verified in a disposable PostgreSQL 16 environment:
 
 ```text
-187 passed
+193 passed
 ```
 
 The API integration tests expect a migrated and seeded test database. See the
@@ -969,10 +976,11 @@ Other reliability mechanisms include:
 
 RazorRecon AI follows production-minded security principles appropriate for an engineering prototype.
 
-The workspace API is disabled by default and denied in `APP_ENV=production`.
-The explicit development opt-in is for local synthetic data. Demo reviews
-still carry a user-supplied attribution label. Identity, tenant boundaries,
-and role enforcement are tracked in the [staged release assessment](docs/staged-release.md).
+The workspace API requires an authenticated session and an authorized
+organization in production. The explicit development opt-in provides a
+local synthetic workspace, where demo reviews retain an unverified
+attribution label. See [workspace isolation](docs/workspace-isolation.md)
+and the [release assessment](docs/release-readiness.md).
 
 ## Secrets
 
@@ -1107,7 +1115,7 @@ Current limitations include:
 * no live banking integration is claimed
 * AI functionality depends on provider configuration
 * the current deployment model is Docker Compose
-* authentication and authorization require further expansion for production financial use
+* public release still requires external email, ingress and backup operational verification
 * large-scale distributed processing has not been presented as production-benchmarked
 * advanced enterprise observability is not yet implemented
 
@@ -1236,7 +1244,7 @@ This demonstrates the complete financial investigation lifecycle rather than onl
 * [x] Docker Compose
 * [x] Full-stack Docker verification
 * [x] Automated testing
-* [x] 187 passing tests against the seeded verification environment
+* [x] 193 passing backend tests against the seeded verification environment
 * [x] Git repository cleanup
 
 ## Current Phase

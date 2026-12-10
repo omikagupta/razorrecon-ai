@@ -5,6 +5,7 @@ import {
 } from "react";
 
 import {
+  Link,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
@@ -265,7 +266,7 @@ function Exceptions() {
     }
 
     navigate(
-      `/exceptions/${exceptionId}`
+      `/app/exceptions/${encodeURIComponent(exceptionId)}`
     );
   }
 
@@ -666,8 +667,9 @@ function Exceptions() {
                     >
                       <td>
                         <strong>
-                          {exception?.exception_id ||
-                            "—"}
+                          {exception?.exception_id ? <Link className="ml-record-link"
+                            to={`/app/exceptions/${encodeURIComponent(exception.exception_id)}`}
+                            onClick={event => event.stopPropagation()}>{exception.exception_id}</Link> : "—"}
                         </strong>
                       </td>
 

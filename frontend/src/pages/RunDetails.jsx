@@ -109,7 +109,7 @@ function RunDetails() {
 
           <button
             className="secondary-button"
-            onClick={() => navigate("/runs")}
+            onClick={() => navigate("/app/runs")}
           >
             <ArrowLeft size={17} />
             Back to Runs
@@ -154,7 +154,7 @@ function RunDetails() {
       {/* Back */}
       <button
         className="back-button"
-        onClick={() => navigate("/runs")}
+        onClick={() => navigate("/app/runs")}
       >
         <ArrowLeft size={17} />
         Back to Reconciliation Runs

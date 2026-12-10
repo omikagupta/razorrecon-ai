@@ -1,55 +1,64 @@
-import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import MarketingLayout from "./components/MarketingLayout.jsx";
+import Home from "./pages/Home.jsx";
+import { Loading } from "./components/ui.jsx";
 
-import Layout from "./components/Layout.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
-import Exceptions from "./pages/Exceptions.jsx";
-import ExceptionDetails from "./pages/ExceptionDetails.jsx";
-import Runs from "./pages/Runs.jsx";
-import RunDetails from "./pages/RunDetails.jsx";
-import Account from "./pages/Account.jsx";
+const Workspace = lazy(() => import("./components/Layout.jsx"));
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const Exceptions = lazy(() => import("./pages/Exceptions.jsx"));
+const ExceptionDetails = lazy(() => import("./pages/ExceptionDetails.jsx"));
+const Runs = lazy(() => import("./pages/Runs.jsx"));
+const RunDetails = lazy(() => import("./pages/RunDetails.jsx"));
+const Account = lazy(() => import("./pages/Account.jsx"));
+const publicPage = name => lazy(() => import("./pages/PublicPages.jsx").then(module => ({ default: module[name] })));
+const publicRoutes = [["platform", "Platform"], ["solutions", "Solutions"], ["how-it-works", "HowItWorks"],
+  ["security", "Security"], ["docs", "Docs"], ["about", "About"], ["contact", "Contact"]]
+  .map(([path, name]) => ({ path, Page: publicPage(name) }));
+const NotFound = publicPage("NotFound");
+const accountRoutes = [["login", "login"], ["register", "register"], ["forgot-password", "forgot-password"],
+  ["verify-email", "verify-email"], ["reset-password", "reset-password"], ["account", "session"]];
 
-function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Account key="login" action="login" />} />
-        <Route path="/register" element={<Account key="register" action="register" />} />
-        <Route path="/forgot-password" element={<Account key="forgot" action="forgot-password" />} />
-        <Route path="/verify-email" element={<Account key="verify" action="verify-email" />} />
-        <Route path="/reset-password" element={<Account key="reset" action="reset-password" />} />
-        <Route path="/account" element={<Account key="session" action="session" />} />
-        <Route element={<Layout><Outlet /></Layout>}>
-          {/* Dashboard */}
-          <Route
-            path="/"
-            element={<Dashboard />}
-          />
-
-          {/* Exceptions */}
-          <Route
-            path="/exceptions"
-            element={<Exceptions />}
-          />
-
-          <Route
-            path="/exceptions/:exceptionId"
-            element={<ExceptionDetails />}
-          />
-
-          {/* Reconciliation Runs */}
-          <Route
-            path="/runs"
-            element={<Runs />}
-          />
-
-          <Route
-            path="/runs/:runId"
-            element={<RunDetails />}
-          />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  );
+function LegacyWorkspaceRoute() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: "/app" + pathname, search, hash }} />;
 }
 
-export default App;
+function PagePosition() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.closest("nav")) active.blur();
+    if (!hash) window.scrollTo(0, 0);
+    const labels = { "/app": "Workspace", "/docs": "Documentation", "/how-it-works": "How it works" };
+    const name = labels[pathname] ?? pathname.split("/")[1];
+    document.title = pathname === "/" ? "Maritime Ledger | Financial reconciliation"
+      : name.charAt(0).toUpperCase() + name.slice(1) + " | Maritime Ledger";
+  }, [pathname, hash]);
+  return null;
+}
+
+export function AppRoutes() {
+  return <Suspense fallback={<Loading label="Loading page…" />}>
+    <PagePosition />
+    <Routes>
+      <Route element={<MarketingLayout />}>
+        <Route index element={<Home />} />
+        {publicRoutes.map(({ path, Page }) => <Route key={path} path={path} element={<Page />} />)}
+        <Route path="*" element={<NotFound />} />
+      </Route>
+      {accountRoutes.map(([path, action]) => <Route key={path} path={path} element={<Account key={action} action={action} />} />)}
+      <Route path="/app" element={<Workspace />}>
+        <Route index element={<Dashboard />} />
+        <Route path="exceptions" element={<Exceptions />} />
+        <Route path="exceptions/:exceptionId" element={<ExceptionDetails />} />
+        <Route path="runs" element={<Runs />} />
+        <Route path="runs/:runId" element={<RunDetails />} />
+      </Route>
+      <Route path="/exceptions/*" element={<LegacyWorkspaceRoute />} />
+      <Route path="/runs/*" element={<LegacyWorkspaceRoute />} />
+    </Routes>
+  </Suspense>;
+}
+
+export default function App() { return <BrowserRouter><AppRoutes /></BrowserRouter>; }

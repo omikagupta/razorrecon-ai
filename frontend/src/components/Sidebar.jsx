@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
   AlertTriangle,
@@ -9,17 +9,17 @@ import {
 const navigation = [
   {
     name: "Dashboard",
-    path: "/",
+    path: "/app",
     icon: LayoutDashboard,
   },
   {
     name: "Exceptions",
-    path: "/exceptions",
+    path: "/app/exceptions",
     icon: AlertTriangle,
   },
   {
     name: "Reconciliation Runs",
-    path: "/runs",
+    path: "/app/runs",
     icon: History,
   },
 ];
@@ -33,12 +33,12 @@ function Sidebar({ isOpen = false, onClose }) {
         </div>
 
         <div>
-          <h2>RazorRecon</h2>
-          <span>AI Intelligence</span>
+          <h2>Maritime Ledger</h2>
+          <span>Financial workspace</span>
         </div>
       </div>
 
-      <nav className="navigation">
+      <nav className="navigation" id="workspace-navigation" aria-label="Workspace navigation">
         <p className="nav-label">OPERATIONS</p>
 
         {navigation.map((item) => {
@@ -48,7 +48,7 @@ function Sidebar({ isOpen = false, onClose }) {
             <NavLink
               key={item.path}
               to={item.path}
-              end={item.path === "/"}
+              end={item.path === "/app"}
               onClick={onClose}
               className={({ isActive }) =>
                 `nav-item ${isActive ? "active" : ""}`
@@ -62,10 +62,7 @@ function Sidebar({ isOpen = false, onClose }) {
       </nav>
 
       <div className="sidebar-footer">
-        <div className="system-status">
-          <span className="status-dot" />
-          <span>System Operational</span>
-        </div>
+        <Link to="/" className="nav-item">Maritime Ledger home</Link>
       </div>
     </aside>
   );

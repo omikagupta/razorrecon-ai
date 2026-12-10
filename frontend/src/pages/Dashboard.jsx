@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
 
 import { getDashboardAnalytics, runReconciliation } from "../services/api.js";
 import { formatTotals } from "../services/money.js";
+import { Loading } from "../components/ui.jsx";
 
 function percent(value) {
   return `${((Number(value) || 0) * 100).toFixed(1)}%`;
@@ -15,6 +16,7 @@ function number(value) {
 
 function Dashboard() {
   const navigate = useNavigate();
+  const { canOperate } = useOutletContext();
   const [analytics, setAnalytics] = useState(null);
   const [error, setError] = useState(null);
   const [running, setRunning] = useState(false);
@@ -47,7 +49,7 @@ function Dashboard() {
   }
 
   if (!analytics && !error) {
-    return <div className="state-card">Loading reconciliation intelligence...</div>;
+    return <Loading label="Loading reconciliation overview…" />;
   }
 
   if (!analytics) {
@@ -67,22 +69,26 @@ function Dashboard() {
       <div className="page-header">
         <div>
           <div className="eyebrow">OPERATIONS OVERVIEW</div>
-          <h1>Reconciliation Intelligence</h1>
+          <h1>Reconciliation overview</h1>
           <p>Monitor settlement health, financial exposure, and investigation workload.</p>
         </div>
         <div className="page-actions">
           <button className="icon-button" aria-label="Refresh dashboard" onClick={loadDashboard} disabled={running}><RefreshCw size={17} /></button>
-          <button className="primary-button" onClick={handleRunReconciliation} disabled={running}>{running ? "Running reconciliation..." : "Run reconciliation"}</button>
+          {canOperate && <button className="primary-button" onClick={handleRunReconciliation} disabled={running}>{running ? "Running reconciliation…" : "Run reconciliation"}</button>}
         </div>
       </div>
 
       {error && <div className="alert-card alert-danger"><AlertTriangle size={19} /><span>{error}</span></div>}
 
+      {transactions.total === 0 && <div className="alert-card">
+        <span>No reconciled payments are available for this organization yet.</span>
+      </div>}
+
       {completedRun && (
         <div className="alert-card alert-success run-notice">
           <CheckCircle2 size={20} />
           <div><strong>Reconciliation completed</strong><span>{number(completedRun.matched_records)} matched · {number(completedRun.exception_count)} exceptions</span></div>
-          <button className="secondary-button" onClick={() => navigate(`/runs/${completedRun.run_id}`)}>View run</button>
+          <button className="secondary-button" onClick={() => navigate(`/app/runs/${completedRun.run_id}`)}>View run</button>
         </div>
       )}
 
@@ -95,7 +101,7 @@ function Dashboard() {
 
       <div className="content-grid">
         <section className="panel-card">
-          <div className="panel-header"><div><h2>Reconciliation health</h2><p>Current matching outcomes.</p></div><button className="secondary-button" onClick={() => navigate("/runs")}>View runs</button></div>
+          <div className="panel-header"><div><h2>Reconciliation health</h2><p>Current matching outcomes.</p></div><button className="secondary-button" onClick={() => navigate("/app/runs")}>View runs</button></div>
           <div className="severity-grid">
             <div className="severity-item"><span>Matched</span><strong>{number(transactions.matched)}</strong></div>
             <div className="severity-item"><span>Amount mismatch</span><strong>{number(transactions.amount_mismatch)}</strong></div>
@@ -104,7 +110,7 @@ function Dashboard() {
           </div>
         </section>
         <section className="panel-card">
-          <div className="panel-header"><div><h2>Exception queue</h2><p>Prioritize unresolved settlement risk.</p></div><button className="secondary-button" onClick={() => navigate("/exceptions?status=OPEN")}>Review exceptions</button></div>
+          <div className="panel-header"><div><h2>Exception queue</h2><p>Prioritize unresolved settlement risk.</p></div><button className="secondary-button" onClick={() => navigate("/app/exceptions?status=OPEN")}>Review exceptions</button></div>
           <div className="summary-list">
             <div><span>Open</span><strong className="text-warning">{number(exceptions.open)}</strong></div>
             <div><span>Escalated</span><strong className="text-danger">{number(exceptions.escalated)}</strong></div>

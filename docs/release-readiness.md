@@ -22,10 +22,22 @@ The [private deployment guide](production-deployment.md) records the topology, d
 The first local build lost the Docker Desktop engine. Restarting the local
 engine and rerunning the drill completed successfully.
 
-## Next product milestone
+## Maritime Ledger website
 
-Build the Maritime Ledger marketing shell and accessible navigation for
-`/`, `/platform`, `/solutions`, `/how-it-works`, `/security`, `/docs`,
-`/about`, and `/contact`. Move the authenticated entry point to `/app`
-with compatibility for existing workspace links. Verify direct navigation,
-mobile navigation and sign-in transitions using the private edge.
+The [website guide](maritime-ledger.md) documents the eight public routes,
+authenticated `/app` experience, legacy links, and the isolated browser
+verification commands. The public release prerequisites above still apply.
+
+**Website in the private environment: GO.** The browser suite covers desktop,
+tablet, and mobile routes, refresh and legacy URLs, keyboard navigation,
+account pages, expired sessions, role-gated actions and exact monetary display.
+The additional private HTTPS case signed in to a disposable account, executed
+real reconciliation, refreshed the legacy run link, opened an exception by
+keyboard, and verified the owner's review controls were disabled.
+
+The local website check passed 11 Vitest tests, 12 multi-viewport Playwright
+tests and one Playwright test through the private HTTPS proxy. The seeded
+PostgreSQL regression suite passed all 193 tests. Frontend lint completed
+with eight pre-existing warnings, the build succeeded, and the dependency
+audit reported no vulnerabilities. An initial mobile overflow check failed
+on the documentation layout. The corrected layout passed the rerun.

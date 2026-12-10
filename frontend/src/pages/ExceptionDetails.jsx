@@ -17,6 +17,7 @@ function ExceptionDetails() {
   const [investigating, setInvestigating] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [reviewMessage, setReviewMessage] = useState(null);
+  const [reviewReason, setReviewReason] = useState("");
 
   useEffect(() => {
     async function loadException() {
@@ -70,7 +71,7 @@ function ExceptionDetails() {
         {
           action,
           ...(data.permissions?.demo && { reviewer: "Local synthetic reviewer" }),
-          reason: `Exception ${action.toLowerCase()}d after investigation.`,
+          reason: reviewReason.trim(),
         },
         data.permissions?.demo,
       );
@@ -79,6 +80,7 @@ function ExceptionDetails() {
         result?.message ||
           `Exception ${action.toLowerCase()}d successfully.`
       );
+      setReviewReason("");
 
       // Reload the exception so status, review history,
       // and audit timeline stay synchronized with backend.
@@ -144,7 +146,7 @@ function ExceptionDetails() {
 
         <button
           className="secondary-button"
-          onClick={() => navigate("/exceptions")}
+          onClick={() => navigate("/app/exceptions")}
         >
           â† Back to Exceptions
         </button>
@@ -161,6 +163,8 @@ function ExceptionDetails() {
   }
 
   const exception = data.exception || {};
+  const mayReview = data.permissions?.review && exception.status === "OPEN";
+  const reviewDisabled = reviewing || !mayReview || !reviewReason.trim();
   const intelligence = data.intelligence || {};
 
   const evidence = Array.isArray(data.evidence)
@@ -198,7 +202,7 @@ function ExceptionDetails() {
         <div>
           <button
             className="secondary-button"
-            onClick={() => navigate("/exceptions")}
+            onClick={() => navigate("/app/exceptions")}
           >
             â† Back to Exceptions
           </button>
@@ -509,6 +513,14 @@ function ExceptionDetails() {
           </div>
         )}
 
+        {mayReview ? <label className="ml-input ml-review-reason">
+          Decision reason
+          <textarea maxLength={2000} rows={3} value={reviewReason}
+            onChange={event => setReviewReason(event.target.value)} />
+        </label> : <p>{data.permissions?.review
+          ? "Only open exceptions can be reviewed."
+          : "A reviewer role is required to record a decision."}</p>}
+
         <div
           style={{
             display: "flex",
@@ -519,7 +531,7 @@ function ExceptionDetails() {
         >
           <button
             className="primary-button"
-            disabled={reviewing || !data.permissions?.review}
+            disabled={reviewDisabled}
             onClick={() =>
               handleReview("APPROVE")
             }
@@ -531,7 +543,7 @@ function ExceptionDetails() {
 
           <button
             className="secondary-button"
-            disabled={reviewing || !data.permissions?.review}
+            disabled={reviewDisabled}
             onClick={() =>
               handleReview("REJECT")
             }
@@ -541,7 +553,7 @@ function ExceptionDetails() {
 
           <button
             className="secondary-button"
-            disabled={reviewing || !data.permissions?.review}
+            disabled={reviewDisabled}
             onClick={() =>
               handleReview("ESCALATE")
             }

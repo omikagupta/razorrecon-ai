@@ -107,7 +107,7 @@ function Runs() {
       return;
     }
 
-    navigate(`/runs/${runId}`);
+    navigate(`/app/runs/${encodeURIComponent(runId)}`);
   }
 
   if (loading) {

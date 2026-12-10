@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountRequest } from "../services/api.js";
+import { Wordmark } from "../components/MarketingLayout.jsx";
+import { Button, Input } from "../components/ui.jsx";
 import "./account.css";
 
 const forms = {
@@ -47,7 +49,7 @@ function SessionPanel() {
     <>
       <p>Signed in as <strong>{account.email}</strong>.</p>
       <p>Workspace role <strong>{account.role}</strong>.</p>
-      <p><Link to="/">Open financial workspace</Link></p>
+      <p><Link to="/app">Open financial workspace</Link></p>
       {error && <p role="alert">{error.message}</p>}
       <button type="button" onClick={signOut} disabled={signingOut}>Sign out</button>
     </>
@@ -75,7 +77,11 @@ export default function Account({ action }) {
     setMessage("");
     try {
       const result = await accountRequest(action, form.token ? { ...fields, token } : fields);
-      if (action === "login") navigate("/account", { replace: true });
+      if (action === "login") {
+        const requested = location.state?.returnTo;
+        const target = typeof requested === "string" && /^\/app(?:[/?]|$)/.test(requested) ? requested : "/app";
+        navigate(target, { replace: true });
+      }
       else if (form.token) navigate("/login", { replace: true });
       else setMessage(result.message);
     } catch (failure) {
@@ -88,21 +94,19 @@ export default function Account({ action }) {
   return (
     <main className="account-page">
       <section className="account-panel">
-        <p className="account-brand">RazorRecon AI</p>
+        <Wordmark />
         <h1>{form?.title ?? "Your account"}</h1>
         {!form && <SessionPanel />}
         {form?.token && !token && <p role="alert">Open the link from your account email to continue.</p>}
         {form && (!form.token || token) && (
           <form onSubmit={submit}>
-            {form.email && <label>Email address<input type="email" name="email" autoComplete="email" maxLength={254} required /></label>}
+            {form.email && <Input label="Email address" type="email" name="email" autoComplete="email" maxLength={254} required />}
             {form.password && (
-              <label>Password
-                <input type="password" name="password" autoComplete={form.password}
-                  maxLength={128} minLength={form.token ? 15 : undefined} required />
-                {form.token && <small>Use at least 15 characters.</small>}
-              </label>
+              <Input label="Password" type="password" name="password" autoComplete={form.password}
+                maxLength={128} minLength={form.token ? 15 : undefined}
+                hint={form.token ? "Use at least 15 characters." : undefined} required />
             )}
-            <button type="submit" disabled={busy}>{busy ? "Working…" : form.title}</button>
+            <Button type="submit" disabled={busy}>{busy ? "Working…" : form.title}</Button>
           </form>
         )}
         {error && <p role="alert">{error}</p>}

@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+
+test("real private HTTPS navigation, login, reconciliation and legacy refresh", async ({ page }) => {
+  await page.goto("/platform");
+  await expect(page.getByRole("heading", { name: /One workflow/ })).toBeVisible();
+  await page.goto("/docs");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /product guide/ })).toBeVisible();
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: "Sign in to open your workspace" })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByLabel("Email address").fill(process.env.BROWSER_FIXTURE_EMAIL);
+  await page.getByLabel("Password", { exact: true }).fill(process.env.BROWSER_FIXTURE_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Reconciliation overview" })).toBeVisible();
+  await page.getByRole("button", { name: "Run reconciliation" }).click();
+  await expect(page.getByText("Reconciliation completed", { exact: true })).toBeVisible();
+  const directory = path.resolve("test-results/screenshots");
+  await mkdir(directory, { recursive: true });
+  await page.screenshot({ path: path.join(directory, "authenticated-dashboard.png"), fullPage: true });
+  await page.getByRole("button", { name: "View run", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/runs\/RUN_/);
+  const id = new URL(page.url()).pathname.split("/").pop();
+  await page.goto("/runs/" + id);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: id })).toBeVisible();
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Exceptions" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Exceptions" })).toBeVisible();
+  const exception = page.getByRole("link", { name: /^EXC_/ }).first();
+  await exception.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Exception Details" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
