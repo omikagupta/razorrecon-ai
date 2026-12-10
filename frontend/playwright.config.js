@@ -4,6 +4,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import path from "node:path";
 
 const privateMode = process.env.PRIVATE_BROWSER_CHECKS === "1";
+const production = process.env.RC_PRODUCTION === "1";
 const size = (width, height) => ({ viewport: { width, height } });
 const privateArgs = privateMode ? (() => {
   const certificate = new X509Certificate(readFileSync(path.join(process.env.PRIVATE_TLS_DIR, "server.crt")));
@@ -23,12 +24,12 @@ export default defineConfig({
     launchOptions: { args: privateArgs },
   },
   projects: privateMode ? [{ name: "private", testMatch: /private\.spec\.js$/, use: size(1440, 1000) }] : [
-    { name: "desktop", testMatch: /site\.spec\.js$/, use: size(1440, 960) },
-    { name: "tablet", testMatch: /site\.spec\.js$/, use: size(820, 1024) },
-    { name: "mobile", testMatch: /site\.spec\.js$/, use: size(390, 844) },
+    { name: "desktop", testMatch: /(site|audit)\.spec\.js$/, use: size(1440, 960) },
+    { name: "tablet", testMatch: /(site|audit)\.spec\.js$/, use: size(820, 1024) },
+    { name: "mobile", testMatch: /(site|audit)\.spec\.js$/, use: size(390, 844) },
   ],
   webServer: privateMode ? undefined : {
-    command: "node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4177 --strictPort",
+    command: "node node_modules/vite/bin/vite.js " + (production ? "preview " : "") + "--host 127.0.0.1 --port 4177 --strictPort",
     url: "http://127.0.0.1:4177",
   },
 });

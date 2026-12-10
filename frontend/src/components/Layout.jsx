@@ -50,7 +50,7 @@ export default function Layout() {
     return <main className="ml-workspace-fallback">
       {status === 401 ? <EmptyState title={session.expired ? "Your session has expired" : "Sign in to open your workspace"}>
         <p>Use a verified account to access the organization’s financial records.</p>
-        <Button to={signIn} state={{ returnTo: location.pathname + location.search }}>Sign in</Button>
+        <Button to={signIn} state={{ returnTo: location.pathname + location.search + location.hash }}>Sign in</Button>
       </EmptyState> : <Alert title={status === 403 ? "Workspace access denied" : "Workspace unavailable"}>
         <p>{status === 403 ? "Your account does not have access to this workspace." : "Check the connection and try again."}</p>
         <Button variant="secondary" onClick={() => { setSession({ loading: true }); setAttempt(attempt + 1); }}>Retry</Button>

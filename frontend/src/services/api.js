@@ -69,6 +69,7 @@ function exceptionPath(params) {
   if (params.exceptionType && params.exceptionType !== "ALL") {
     query.set("exception_type", params.exceptionType);
   }
+  if (params.search) query.set("q", params.search);
 
   return `/exceptions?${query}`;
 }

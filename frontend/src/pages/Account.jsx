@@ -79,7 +79,7 @@ export default function Account({ action }) {
       const result = await accountRequest(action, form.token ? { ...fields, token } : fields);
       if (action === "login") {
         const requested = location.state?.returnTo;
-        const target = typeof requested === "string" && /^\/app(?:[/?]|$)/.test(requested) ? requested : "/app";
+        const target = typeof requested === "string" && /^\/app(?:[/?#]|$)/.test(requested) ? requested : "/app";
         navigate(target, { replace: true });
       }
       else if (form.token) navigate("/login", { replace: true });

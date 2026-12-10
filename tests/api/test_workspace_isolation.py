@@ -97,6 +97,10 @@ def test_tenant_http_and_nested_queries(tenants):
     for token, own, foreign in ((analyst, "FIRST-ONLY", "SECOND-ONLY"), (other, "SECOND-ONLY", "FIRST-ONLY")):
         page = call(token, "GET", "/exceptions?page=1&page_size=1").json()
         assert page["total"] == 3 and len(page["exceptions"]) == 1
+        matches = call(token, "GET", f"/exceptions?q={own.lower()}&page_size=1").json()
+        assert matches["total"] == 1 and matches["exceptions"][0]["exception_id"] == own
+        assert call(token, "GET", f"/exceptions?q={foreign}").json()["total"] == 0
+        assert call(token, "GET", "/exceptions?q=%25").json()["total"] == 0
         assert call(token, "GET", f"/exceptions/{own}").status_code == 200
         assert call(token, "GET", f"/exceptions/{foreign}").status_code == 404
         assert call(token, "GET", f"/exceptions/{foreign}/investigations").status_code == 404

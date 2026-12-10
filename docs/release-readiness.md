@@ -41,3 +41,45 @@ PostgreSQL regression suite passed all 193 tests. Frontend lint completed
 with eight pre-existing warnings, the build succeeded, and the dependency
 audit reported no vulnerabilities. An initial mobile overflow check failed
 on the documentation layout. The corrected layout passed the rerun.
+
+## Maritime Ledger release candidate
+
+**GO for private evaluation. Public release remains NO-GO.**
+
+| Area | Evidence |
+| --- | --- |
+| Visual and UX | Captured all 19 existing routes and route templates at 1440, 820 and 390 CSS pixels before and after the changes. The exception detail uses shared components, exposes persisted investigation and audit history, and explains review conflicts. Exception filters now search and paginate across the tenant's queue. |
+| Accessibility | 24 axe scans across eight representative routes and three viewports reported zero violations, down from 15 route/rule findings. The tablet document overflow was corrected. Playwright exercised keyboard navigation, skip links, focusable scrolling tables, a 320 CSS pixel reflow check and reduced motion. Manual assistive-technology certification was outside the scope of this pass. |
+| Account and session | The private HTTPS drill covered SMTP-captured verification and recovery, expiration, replay and session revocation. Chromium exercised all five workspace roles, authenticated reviewer attribution and logout. The regular browser checks exercised expired-session return navigation. |
+| Financial presentation | Browser checks exercised exact decimal text beyond JavaScript's safe integer range, separate currencies, negative variance, and missing and duplicate settlements. The HTTPS fixture verifies tax, fees, refunds and negative adjustments. Ambiguous settlements retain all source evidence without an arbitrary single-settlement comparison. |
+| Tenant isolation | PostgreSQL 16 regression and migration round-trip passed. The private run exercised two organizations with overlapping business identifiers, distinct reconciled amounts and a cross-organization 404. The encrypted restore matched 21 table fingerprints. |
+| Browser coverage | Chromium covers all eight public routes, six account pages and five authenticated route templates. The viewport sweep uses synthetic fixtures. The private HTTPS browser run uses the real API and PostgreSQL. |
+| Release blockers | External SMTP delivery, public TLS issuance and renewal, public ingress, off-host recovery and provider-wide Vercel preview settings remain unverified. Repository review found branch deployment guards in the root, frontend and backend Vercel files and no deploy job in the checked-in Actions workflow. |
+
+Verification commands and local results:
+
+| Command | Result |
+| --- | --- |
+| `python tests/verify_tenant_migration.py` | Legacy seed upgraded, downgraded to the account-preserving revision and re-upgraded on disposable PostgreSQL 16. Legacy financial fingerprints and the account session were preserved. |
+| `python -m pytest -p no:cacheprovider --tb=short` | 194 passed with 11 dependency deprecation warnings. |
+| `npm test`, `npm run lint`, `npm run build`, `npm audit --audit-level=high` | 11 Vitest tests passed, lint and production build passed, and npm reported zero vulnerabilities. |
+| `RC_PRODUCTION=1 npm run test:e2e` | 18 passed. Six duplicate executions of three desktop-only scenarios were skipped on tablet and mobile. The viewport walkthrough ran on all three. |
+| `PRIVATE_BROWSER_CHECKS=1 python scripts/verify_private_deployment.py` | Private TLS, SMTP capture, abuse controls, RLS, migration, encrypted restore and one real-API Chromium scenario passed. |
+
+Playwright writes 57 images and three timing and axe reports per capture under
+`frontend/test-results/rc-before` or `frontend/test-results/rc-after`.
+To recreate the baseline captures, build the baseline source at
+`b23055bcf01a08b7454cd28be376326bbfeb5557` and use the current audit spec
+with `RC_PRODUCTION=1 RC_CAPTURE=before`. The baseline fails the axe and
+reflow assertion after writing the evidence. The frontend CI job uploads
+the synthetic after captures as the `release-candidate-browser-audit`
+artifact. Private HTTPS screenshots are written locally under
+`frontend/test-results/screenshots`.
+
+Vite reported 246.75 kB of entry JavaScript (79.41 kB gzip), 36.69 kB of
+entry CSS (7.57 kB gzip), and 7.56 kB for the lazy exception detail chunk
+(2.71 kB gzip). In a desktop production-preview sample, the homepage,
+workspace dashboard and exception detail headings appeared in 368 ms,
+942 ms and 952 ms, respectively. Their DOMContentLoaded times were 82 ms,
+48 ms and 60 ms. The workspace data for this timing sample came from
+synthetic fixtures on loopback. Field Core Web Vitals remain unmeasured.

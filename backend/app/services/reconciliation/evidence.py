@@ -48,6 +48,8 @@ def generate_evidence(
             description=(
                 f"Payment {payment.payment_id}: "
                 f"amount={payment.amount}, "
+                f"currency={payment.currency}, "
+                f"tax={payment.tax_amount}, "
                 f"status={payment.status}, "
                 f"merchant={payment.merchant_id}"
             ),
@@ -77,6 +79,7 @@ def generate_evidence(
                     description=(
                         f"Order {order.order_id}: "
                         f"amount={order.amount}, "
+                        f"currency={order.currency}, "
                         f"status={order.status}"
                     ),
                 )
@@ -88,13 +91,14 @@ def generate_evidence(
     # Settlement evidence
     # ---------------------------------------------------------
 
-    settlement = (
+    settlements = (
         db.query(Settlement)
         .filter(Settlement.payment_id == payment.payment_id)
-        .first()
+        .order_by(Settlement.id)
+        .all()
     )
 
-    if settlement:
+    for settlement in settlements:
         db.add(
             Evidence(
                 exception_id=exception.exception_id,
@@ -104,6 +108,7 @@ def generate_evidence(
                 description=(
                     f"Settlement {settlement.settlement_id}: "
                     f"amount={settlement.amount}, "
+                    f"currency={settlement.currency}, "
                     f"merchant={settlement.merchant_id}"
                 ),
             )

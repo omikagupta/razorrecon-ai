@@ -53,6 +53,15 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          RC_PRODUCTION: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-candidate-browser-audit
+          path: frontend/test-results/rc-after
+          retention-days: 7
+          if-no-files-found: ignore
 
   private-deployment:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'

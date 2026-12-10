@@ -24,16 +24,22 @@ function Dashboard() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      setError(null);
       setAnalytics(await getDashboardAnalytics());
+      setError(null);
     } catch (err) {
       setError(err?.message || "Failed to load dashboard analytics.");
     }
   }, []);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    let active = true;
+    getDashboardAnalytics().then(data => {
+      if (active) setAnalytics(data);
+    }).catch(err => {
+      if (active) setError(err?.message || "Failed to load dashboard analytics.");
+    });
+    return () => { active = false; };
+  }, []);
 
   async function handleRunReconciliation() {
     try {
@@ -93,7 +99,7 @@ function Dashboard() {
       )}
 
       <div className="stats-grid">
-        <div className="stat-card"><span>Financial exposure</span><h2>{formatTotals(financials.by_currency, "total_difference")}</h2><small>Absolute unresolved variance</small></div>
+        <div className="stat-card"><span>Financial exposure</span><h2>{formatTotals(financials.by_currency, "total_difference")}</h2><small>Absolute variance by currency</small></div>
         <div className="stat-card"><span>Open exceptions</span><h2>{number(exceptions.open)}</h2><small>{number(exceptions.high_severity)} high · {number(exceptions.critical_severity)} critical</small></div>
         <div className="stat-card"><span>Match rate</span><h2>{percent(transactions.match_rate)}</h2><small>{number(transactions.matched)} of {number(transactions.total)} transactions</small></div>
         <div className="stat-card"><span>Resolution rate</span><h2>{percent(exceptions.resolution_rate)}</h2><small>{number(exceptions.resolved)} resolved</small></div>

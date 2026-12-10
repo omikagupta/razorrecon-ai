@@ -38,13 +38,13 @@ function Runs() {
 
   function formatDate(value) {
     if (!value) {
-      return "â€”";
+      return "—";
     }
 
     const date = new Date(value);
 
     if (Number.isNaN(date.getTime())) {
-      return "â€”";
+      return "—";
     }
 
     return date.toLocaleString("en-IN", {
@@ -55,7 +55,7 @@ function Runs() {
 
   function calculateDuration(startedAt, completedAt) {
     if (!startedAt || !completedAt) {
-      return "â€”";
+      return "—";
     }
 
     const start = new Date(startedAt);
@@ -65,13 +65,13 @@ function Runs() {
       Number.isNaN(start.getTime()) ||
       Number.isNaN(end.getTime())
     ) {
-      return "â€”";
+      return "—";
     }
 
     const durationMs = end.getTime() - start.getTime();
 
     if (durationMs < 0) {
-      return "â€”";
+      return "—";
     }
 
     const durationSeconds = durationMs / 1000;
@@ -112,7 +112,7 @@ function Runs() {
 
   if (loading) {
     return (
-      <div className="placeholder-card">
+      <div className="panel-card">
         <h2>Loading reconciliation runs...</h2>
         <p>
           Retrieving reconciliation processing history.
@@ -123,7 +123,7 @@ function Runs() {
 
   if (error) {
     return (
-      <div className="placeholder-card">
+      <div className="panel-card">
         <h2>Unable to load reconciliation runs</h2>
         <p>{error}</p>
       </div>
@@ -189,7 +189,7 @@ function Runs() {
 
       {/* Runs Table */}
       {runs.length === 0 ? (
-        <div className="placeholder-card">
+        <div className="panel-card">
           <h2>No reconciliation runs found</h2>
 
           <p>
@@ -210,32 +210,32 @@ function Runs() {
             </div>
           </div>
 
-          <div className="table-wrapper">
+          <div className="table-wrapper" tabIndex={0} role="region" aria-label="Scrollable reconciliation history">
             <table>
               <thead>
                 <tr>
-                  <th>Run ID</th>
-                  <th>Status</th>
-                  <th>Total Records</th>
-                  <th>Matched</th>
-                  <th>Exceptions</th>
-                  <th>Exception Rate</th>
-                  <th>Started</th>
-                  <th>Completed</th>
-                  <th>Duration</th>
-                  <th>Action</th>
+                  <th scope="col">Run ID</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Total Records</th>
+                  <th scope="col">Matched</th>
+                  <th scope="col">Exceptions</th>
+                  <th scope="col">Exception Rate</th>
+                  <th scope="col">Started</th>
+                  <th scope="col">Completed</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Action</th>
                 </tr>
               </thead>
 
               <tbody>
-                {runs.map((run) => {
+                {runs.map((run, index) => {
                   const runId = run?.run_id;
 
                   return (
-                    <tr key={runId || Math.random()}>
+                    <tr key={runId || index}>
                       <td>
                         <strong>
-                          {runId || "â€”"}
+                          {runId || "—"}
                         </strong>
                       </td>
 
@@ -297,7 +297,7 @@ function Runs() {
                             handleViewDetails(runId)
                           }
                         >
-                          View Details â†’
+                          View details
                         </button>
                       </td>
                     </tr>

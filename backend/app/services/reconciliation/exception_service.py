@@ -26,6 +26,7 @@ class ExceptionService:
         exception_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        search: str | None = None,
     ):
         return self.repository.list(
             status=status,
@@ -33,6 +34,7 @@ class ExceptionService:
             exception_type=exception_type,
             limit=limit,
             offset=offset,
+            search=search,
         )
 
     def get_exception(

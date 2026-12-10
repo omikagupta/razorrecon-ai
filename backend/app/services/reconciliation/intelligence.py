@@ -38,10 +38,11 @@ def analyze_exception(
             "root_cause": "Payment record could not be found.",
         }
 
-    settlement = (
+    settlements = (
         db.query(Settlement)
         .filter(Settlement.payment_id == payment.payment_id)
-        .first()
+        .limit(2)
+        .all()
     )
 
     fees = (
@@ -76,8 +77,17 @@ def analyze_exception(
     # CASE 2: Amount mismatch
     # ---------------------------------------------------------
     if exception.exception_type == "AMOUNT_MISMATCH":
+        if len(settlements) != 1 or settlements[0].currency != payment.currency:
+            return {
+                "exception_id": exception.exception_id,
+                "classification": "SETTLEMENT_COMPARISON_UNAVAILABLE",
+                "severity": "HIGH",
+                "recommended_action": "HUMAN_REVIEW",
+                "root_cause": "A comparison requires exactly one settlement in the payment currency.",
+            }
+        settlement = settlements[0]
         payment_amount = payment.amount
-        settlement_amount = settlement.amount if settlement else Decimal("0.00")
+        settlement_amount = settlement.amount
 
         difference = payment_amount - settlement_amount
 

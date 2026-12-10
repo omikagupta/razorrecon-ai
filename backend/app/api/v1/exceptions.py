@@ -212,6 +212,7 @@ def list_exceptions(
         le=100,
         description="Number of exceptions per page.",
     ),
+    q: str | None = Query(default=None, max_length=100, description="Search exception or payment identifiers."),
     db: Session = Depends(read_workspace),
 ):
     """
@@ -260,6 +261,7 @@ def list_exceptions(
         exception_type=normalized_exception_type,
         limit=page_size,
         offset=offset,
+        search=q.strip() if q else None,
     )
 
     pages = (

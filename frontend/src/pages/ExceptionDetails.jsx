@@ -1,651 +1,188 @@
-
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import {
-  getExceptionDetails,
-  investigateException,
-  reviewException,
-} from "../services/api.js";
-
-function ExceptionDetails() {
-  const { exceptionId } = useParams();
-  const navigate = useNavigate();
-
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-
-  const [investigating, setInvestigating] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
-  const [reviewMessage, setReviewMessage] = useState(null);
-  const [reviewReason, setReviewReason] = useState("");
-
-  useEffect(() => {
-    async function loadException() {
-      try {
-        setError(null);
-
-        const result = await getExceptionDetails(exceptionId);
-        setData(result);
-      } catch (err) {
-        setError(
-          err?.message || "Failed to load exception details."
-        );
-      }
-    }
-
-    loadException();
-  }, [exceptionId]);
-
-  async function handleInvestigation() {
-    try {
-      setInvestigating(true);
-      setError(null);
-      setReviewMessage(null);
-
-      const result = await investigateException(exceptionId);
-
-      setData((previous) => ({
-        ...previous,
-        intelligence: {
-          ...previous?.intelligence,
-          investigation: result,
-        },
-      }));
-    } catch (err) {
-      setError(
-        err?.message || "Investigation failed."
-      );
-    } finally {
-      setInvestigating(false);
-    }
-  }
-
-  async function handleReview(action) {
-    try {
-      setReviewing(true);
-      setError(null);
-      setReviewMessage(null);
-
-      const result = await reviewException(
-        exceptionId,
-        {
-          action,
-          ...(data.permissions?.demo && { reviewer: "Local synthetic reviewer" }),
-          reason: reviewReason.trim(),
-        },
-        data.permissions?.demo,
-      );
-
-      setReviewMessage(
-        result?.message ||
-          `Exception ${action.toLowerCase()}d successfully.`
-      );
-      setReviewReason("");
-
-      // Reload the exception so status, review history,
-      // and audit timeline stay synchronized with backend.
-      const updatedData =
-        await getExceptionDetails(exceptionId);
-
-      setData(updatedData);
-    } catch (err) {
-      setError(
-        err?.message || "Failed to submit review."
-      );
-    } finally {
-      setReviewing(false);
-    }
-  }
-
-  function formatDate(value) {
-    if (!value) {
-      return "â€”";
-    }
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-
-    return date.toLocaleString("en-IN", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  }
-
-  function formatConfidence(value) {
-    if (
-      value === null ||
-      value === undefined ||
-      value === ""
-    ) {
-      return "â€”";
-    }
-
-    const numericValue = Number(value);
-
-    if (Number.isNaN(numericValue)) {
-      return value;
-    }
-
-    const percentage =
-      numericValue <= 1
-        ? numericValue * 100
-        : numericValue;
-
-    return `${percentage.toFixed(1)}%`;
-  }
-
-  if (error && !data) {
-    return (
-      <div className="placeholder-card">
-        <h2>Unable to load exception</h2>
-
-        <p>{error}</p>
-
-        <button
-          className="secondary-button"
-          onClick={() => navigate("/app/exceptions")}
-        >
-          â† Back to Exceptions
-        </button>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="placeholder-card">
-        Loading exception intelligence...
-      </div>
-    );
-  }
-
-  const exception = data.exception || {};
-  const mayReview = data.permissions?.review && exception.status === "OPEN";
-  const reviewDisabled = reviewing || !mayReview || !reviewReason.trim();
-  const intelligence = data.intelligence || {};
-
-  const evidence = Array.isArray(data.evidence)
-    ? data.evidence
-    : [];
-
-  const humanReviews = Array.isArray(
-    data.human_reviews
-  )
-    ? data.human_reviews
-    : [];
-
-  const auditLogs = Array.isArray(data.audit_logs)
-    ? data.audit_logs
-    : [];
-
-  const investigation =
-    intelligence.investigation ||
-    intelligence;
-
-  const aiAnalysis =
-    investigation?.ai_analysis ||
-    intelligence?.ai_analysis ||
-    null;
-
-  const deterministicAnalysis =
-    investigation?.deterministic_analysis ||
-    intelligence?.deterministic_analysis ||
-    {};
-
-  return (
-    <div>
-      {/* Header */}
-      <div className="page-header">
-        <div>
-          <button
-            className="secondary-button"
-            onClick={() => navigate("/app/exceptions")}
-          >
-            â† Back to Exceptions
-          </button>
-
-          <h1>Exception Details</h1>
-
-          <p>
-            Investigate the reconciliation exception,
-            review evidence, and make an operational
-            decision.
-          </p>
-        </div>
-
-        <button
-          className="primary-button"
-          onClick={handleInvestigation}
-          disabled={investigating || !data.permissions?.investigate}
-        >
-          {investigating
-            ? "Investigating..."
-            : "Run AI Investigation"}
-        </button>
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div className="placeholder-card">
-          <strong>Operation failed</strong>
-
-          <p>{error}</p>
-        </div>
-      )}
-
-      {/* Exception Overview */}
-      <div className="details-grid">
-        <div className="detail-card">
-          <span>Exception ID</span>
-
-          <strong>
-            {exception.exception_id || "â€”"}
-          </strong>
-        </div>
-
-        <div className="detail-card">
-          <span>Transaction ID</span>
-
-          <strong>
-            {exception.transaction_id || "â€”"}
-          </strong>
-        </div>
-
-        <div className="detail-card">
-          <span>Exception Type</span>
-
-          <strong>
-            {exception.exception_type || "â€”"}
-          </strong>
-        </div>
-
-        <div className="detail-card">
-          <span>Severity</span>
-
-          <strong>
-            <span
-              className={`badge severity-${String(
-                exception.severity || ""
-              ).toLowerCase()}`}
-            >
-              {exception.severity || "UNKNOWN"}
-            </span>
-          </strong>
-        </div>
-
-        <div className="detail-card">
-          <span>Status</span>
-
-          <strong>
-            <span
-              className={`badge status-${String(
-                exception.status || ""
-              ).toLowerCase()}`}
-            >
-              {exception.status || "UNKNOWN"}
-            </span>
-          </strong>
-        </div>
-
-        <div className="detail-card">
-          <span>Confidence</span>
-
-          <strong>
-            {formatConfidence(
-              exception.confidence
-            )}
-          </strong>
-        </div>
-      </div>
-
-      {/* Description */}
-      <div className="placeholder-card">
-        <h2>Exception Summary</h2>
-
-        <p>
-          {exception.description ||
-            "No exception description available."}
-        </p>
-
-        <small>
-          Created:{" "}
-          {formatDate(exception.created_at)}
-        </small>
-      </div>
-
-      {/* Intelligence */}
-      <div className="placeholder-card">
-        <div className="section-header">
-          <div>
-            <h2>Investigation Intelligence</h2>
-
-            <p>
-              Deterministic analysis followed by
-              AI-assisted investigation.
-            </p>
-          </div>
-
-          {investigation?.investigation_mode && (
-            <span className="badge">
-              {investigation.investigation_mode}
-            </span>
-          )}
-        </div>
-
-        {aiAnalysis ? (
-          <div className="intelligence-grid">
-            <div className="intelligence-card">
-              <span>Root Cause</span>
-
-              <strong>
-                {aiAnalysis.root_cause || "â€”"}
-              </strong>
-            </div>
-
-            <div className="intelligence-card">
-              <span>Risk Level</span>
-
-              <strong>
-                {aiAnalysis.risk_level || "â€”"}
-              </strong>
-            </div>
-
-            <div className="intelligence-card">
-              <span>Confidence</span>
-
-              <strong>
-                {formatConfidence(
-                  aiAnalysis.confidence
-                )}
-              </strong>
-            </div>
-
-            <div className="intelligence-card">
-              <span>Recommended Action</span>
-
-              <strong>
-                {aiAnalysis.recommended_action ||
-                  "â€”"}
-              </strong>
-            </div>
-
-            <div className="intelligence-card full-width">
-              <span>Investigation Summary</span>
-
-              <p>
-                {aiAnalysis.summary || "â€”"}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="empty-state">
-            <strong>
-              No AI investigation available yet.
-            </strong>
-
-            <p>
-              Run an AI investigation to generate
-              root cause analysis, risk assessment,
-              confidence, and recommendations.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Deterministic Analysis */}
-      <div className="placeholder-card">
-        <h2>Deterministic Analysis</h2>
-
-        {Object.keys(
-          deterministicAnalysis
-        ).length === 0 ? (
-          <div className="empty-state">
-            No deterministic analysis available.
-          </div>
-        ) : (
-          <div className="analysis-list">
-            {Object.entries(
-              deterministicAnalysis
-            ).map(([key, value]) => (
-              <div
-                className="analysis-row"
-                key={key}
-              >
-                <span>{key}</span>
-
-                <strong>
-                  {typeof value === "object"
-                    ? JSON.stringify(value)
-                    : String(value)}
-                </strong>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Evidence */}
-      <div className="placeholder-card">
-        <div className="section-header">
-          <div>
-            <h2>Evidence</h2>
-
-            <p>
-              Records used to support the investigation.
-            </p>
-          </div>
-
-          <span>
-            {evidence.length} evidence record
-            {evidence.length !== 1
-              ? "s"
-              : ""}
-          </span>
-        </div>
-
-        {evidence.length === 0 ? (
-          <div className="empty-state">
-            No evidence records available.
-          </div>
-        ) : (
-          <div className="evidence-list">
-            {evidence.map((item) => (
-              <div
-                className="evidence-item"
-                key={item.id}
-              >
-                <div>
-                  <strong>
-                    {item.evidence_type ||
-                      "Evidence"}
-                  </strong>
-
-                  <p>
-                    {item.description ||
-                      "No description available."}
-                  </p>
-                </div>
-
-                <div>
-                  <small>
-                    Source:{" "}
-                    {item.source_table || "â€”"}
-                  </small>
-
-                  <small>
-                    Record:{" "}
-                    {item.source_record_id || "â€”"}
-                  </small>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Human Decision */}
-      <div className="placeholder-card">
-        <div className="section-header">
-          <div>
-            <h2>Operational Decision</h2>
-
-            <p>
-              Review the investigation and record
-              the final operational decision.
-            </p>
-          </div>
-
-          <span
-            className={`badge status-${String(
-              exception.status || ""
-            ).toLowerCase()}`}
-          >
-            {exception.status || "UNKNOWN"}
-          </span>
-        </div>
-
-        {reviewMessage && (
-          <div className="empty-state">
-            <strong>{reviewMessage}</strong>
-          </div>
-        )}
-
-        {mayReview ? <label className="ml-input ml-review-reason">
-          Decision reason
-          <textarea maxLength={2000} rows={3} value={reviewReason}
-            onChange={event => setReviewReason(event.target.value)} />
-        </label> : <p>{data.permissions?.review
-          ? "Only open exceptions can be reviewed."
-          : "A reviewer role is required to record a decision."}</p>}
-
-        <div
-          style={{
-            display: "flex",
-            gap: "12px",
-            flexWrap: "wrap",
-            marginTop: "20px",
-          }}
-        >
-          <button
-            className="primary-button"
-            disabled={reviewDisabled}
-            onClick={() =>
-              handleReview("APPROVE")
-            }
-          >
-            {reviewing
-              ? "Submitting..."
-              : "Approve"}
-          </button>
-
-          <button
-            className="secondary-button"
-            disabled={reviewDisabled}
-            onClick={() =>
-              handleReview("REJECT")
-            }
-          >
-            Reject
-          </button>
-
-          <button
-            className="secondary-button"
-            disabled={reviewDisabled}
-            onClick={() =>
-              handleReview("ESCALATE")
-            }
-          >
-            Escalate
-          </button>
-        </div>
-      </div>
-
-      {/* Human Reviews */}
-      <div className="placeholder-card">
-        <h2>Human Review History</h2>
-
-        {humanReviews.length === 0 ? (
-          <div className="empty-state">
-            No human reviews have been submitted.
-          </div>
-        ) : (
-          <div className="timeline">
-            {humanReviews.map((review) => (
-              <div
-                className="timeline-item"
-                key={review.id}
-              >
-                <strong>
-                  {review.action}
-                </strong>
-
-                <span>
-                  Reviewer:{" "}
-                  {review.reviewer}{!review.verified_actor_id && " (unverified)"}
-                </span>
-
-                <p>
-                  {review.reason}
-                </p>
-
-                <small>
-                  {formatDate(
-                    review.created_at
-                  )}
-                </small>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Audit Timeline */}
-      <div className="placeholder-card">
-        <h2>Audit Timeline</h2>
-
-        {auditLogs.length === 0 ? (
-          <div className="empty-state">
-            No audit events available.
-          </div>
-        ) : (
-          <div className="timeline">
-            {auditLogs.map((log) => (
-              <div
-                className="timeline-item"
-                key={log.id}
-              >
-                <strong>
-                  {log.action}
-                </strong>
-
-                <span>
-                  {log.previous_state
-                    ? `${log.previous_state} â†’ ${log.new_state}`
-                    : log.new_state || "â€”"}
-                </span>
-
-                <p>
-                  {log.reason ||
-                    `Action performed by ${
-                      log.actor || "system"
-                    }.`}
-                </p>
-
-                <small>
-                  {formatDate(
-                    log.created_at
-                  )}
-                </small>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { Alert, Badge, Button, Card, Loading } from "../components/ui.jsx";
+import { getExceptionDetails, getInvestigationHistory, investigateException, reviewException } from "../services/api.js";
+
+const readable = value => value?.replaceAll("_", " ").toLowerCase().replace(/^./, letter => letter.toUpperCase()) ?? "—";
+
+function date(value) {
+  const parsed = value && new Date(value);
+  return parsed && !Number.isNaN(parsed.getTime())
+    ? parsed.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
 }
 
-export default ExceptionDetails;
+function confidence(value) {
+  if (value == null || value === "") return "—";
+  const ratio = Number(value);
+  return Number.isFinite(ratio) ? (ratio * (ratio > 1 ? 1 : 100)).toFixed(1) + "%" : "—";
+}
+
+function statusLabel(investigation) {
+  if (investigation?.investigation_mode === "DETERMINISTIC_FALLBACK") return "Deterministic fallback";
+  if (investigation?.ai_analysis) return "AI-assisted";
+  return "Rule-based analysis";
+}
+
+function EntryList({ entries }) {
+  return <dl className="ml-record-fields">{entries.map(([label, value]) =>
+    <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>;
+}
+
+function Investigation({ original, saved, historyError }) {
+  const analysis = saved?.deterministic_analysis ?? original;
+  const ai = saved?.ai_analysis;
+  const findings = Object.entries(analysis ?? {}).filter(([key]) => key !== "exception_id");
+  return <Card>
+    <div className="ml-section-head"><h2>Investigation</h2><Badge tone="sea">{statusLabel(saved)}</Badge></div>
+    {historyError && <p role="status">Saved investigation history could not be loaded.</p>}
+    {saved?.ai_provider_status === "UNAVAILABLE" && <p role="status">AI provider unavailable. The saved investigation used deterministic rules.</p>}
+    {saved?.ai_provider_status === "INVALID_RESPONSE" && <p role="status">The provider response could not be validated. The saved investigation used deterministic rules.</p>}
+    {!saved && !historyError && <p>No saved investigation.</p>}
+    <h3>Deterministic findings</h3>
+    {findings.length ? <EntryList entries={findings.map(([key, value]) => [
+      readable(key), value === "AUTO_RESOLVE" ? "Difference explained by evidence. A reviewer still decides the outcome."
+        : key === "confidence" ? confidence(value) : typeof value === "object" && value !== null
+        ? <code key={key}>{JSON.stringify(value)}</code> : value == null ? "—" : String(value),
+    ])} /> : <p>No rule-based findings are available for this exception.</p>}
+    {ai && <>
+      <h3>AI-assisted findings</h3><p>{ai.summary}</p>
+      <EntryList entries={[
+        ["Root cause", ai.root_cause], ["Risk", readable(ai.risk_level)], ["Confidence", confidence(ai.confidence)],
+        ["Suggested action", readable(ai.recommended_action)],
+      ]} />
+    </>}
+  </Card>;
+}
+
+export default function ExceptionDetails() {
+  const { exceptionId } = useParams();
+  return <ExceptionRecord key={exceptionId} exceptionId={exceptionId} />;
+}
+
+function ExceptionRecord({ exceptionId }) {
+  const [record, setRecord] = useState(null);
+  const [loadedId, setLoadedId] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [historyError, setHistoryError] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [operationError, setOperationError] = useState("");
+  const [message, setMessage] = useState("");
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const load = useCallback(async (active = () => true) => {
+    const results = await Promise.allSettled([getExceptionDetails(exceptionId), getInvestigationHistory(exceptionId)]);
+    if (!active()) return;
+    const [detail, history] = results;
+    setLoadedId(exceptionId);
+    if (detail.status === "rejected") {
+      setLoadError(detail.reason.message || "Check the connection and try again.");
+      return false;
+    }
+    setRecord(detail.value);
+    setLoadError("");
+    setHistoryError(history.status === "rejected");
+    setSaved(history.value?.investigations?.[0] ?? null);
+    return true;
+  }, [exceptionId]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => { if (active) return load(() => active); });
+    return () => { active = false; };
+  }, [load]);
+
+  if (loadedId !== exceptionId) return <Loading label="Loading exception details…" />;
+  if (loadError) return <Alert title="Unable to load exception"><p>{loadError}</p>
+    <div className="ml-actions"><Button onClick={() => load()}>Retry</Button><Button to="/app/exceptions" variant="secondary">Back to exceptions</Button></div>
+  </Alert>;
+
+  const exception = record.exception;
+  const mayReview = record.permissions?.review && exception.status === "OPEN";
+  const mayInvestigate = Boolean(record.permissions?.investigate);
+
+  async function runInvestigation() {
+    setPending(true);
+    setOperationError("");
+    try {
+      setSaved(await investigateException(exceptionId));
+      setHistoryError(false);
+      setMessage("Investigation saved.");
+    } catch (error) {
+      setOperationError(error.message || "Unable to run the investigation.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submitReview(action) {
+    if (!mayReview || pending || !reason.trim()) return;
+    setPending(true);
+    setOperationError("");
+    setMessage("");
+    try {
+      await reviewException(exceptionId, {
+        action, reason: reason.trim(),
+        ...(record.permissions.demo && { reviewer: "Local synthetic reviewer" }),
+      }, record.permissions.demo);
+      setReason("");
+      setMessage("Review recorded.");
+      await load();
+    } catch (error) {
+      if (error.status === 409) {
+        const refreshed = await load();
+        if (refreshed) setOperationError("Another reviewer changed this exception. The latest status has been loaded.");
+      } else setOperationError(error.message || "Unable to record the review.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <div className="ml-record-page">
+    <header className="page-header">
+      <div><Button to="/app/exceptions" variant="secondary">Back to exceptions</Button>
+        <h1>Exception Details</h1><p>Trace the discrepancy, inspect the evidence and document the decision.</p></div>
+      <div><Button onClick={runInvestigation} disabled={!mayInvestigate || pending}>Run investigation</Button>
+        {!mayInvestigate && <p>An operations role is required to run investigations.</p>}</div>
+    </header>
+    {operationError && <Alert title="Action could not be completed"><p>{operationError}</p></Alert>}
+    {message && <p className="ml-record-notice" role="status">{message}</p>}
+    <Card><div className="ml-section-head"><h2>Exception summary</h2><Badge>{readable(exception.status)}</Badge></div>
+      <p>{exception.description || "No description was recorded."}</p>
+      <EntryList entries={[
+        ["Exception", <code key="exception">{exception.exception_id}</code>], ["Payment", <code key="payment">{exception.transaction_id}</code>],
+        ["Type", readable(exception.exception_type)], ["Severity", readable(exception.severity)],
+        ["Confidence", confidence(exception.confidence)], ["Created", date(exception.created_at)],
+      ]} />
+    </Card>
+    <Investigation original={record.intelligence} saved={saved} historyError={historyError} />
+    <Card><h2>Supporting evidence</h2>
+      {record.evidence?.length ? <ul className="ml-record-list">{record.evidence.map(item => <li key={item.id}>
+        <strong>{readable(item.evidence_type)}</strong><p>{item.description}</p>
+        <small>{item.source_table} · <code>{item.source_record_id || "—"}</code> · {date(item.created_at)}</small>
+      </li>)}</ul> : <p>No supporting evidence is attached.</p>}
+    </Card>
+    <Card><h2>Review decision</h2>
+      {mayReview ? <label className="ml-input ml-review-reason">Decision reason
+        <textarea value={reason} maxLength={2000} rows={3} onChange={event => setReason(event.target.value)} />
+      </label> : <p>{record.permissions?.review ? "Only open exceptions can be reviewed." : "A reviewer role is required to record a decision."}</p>}
+      <div className="ml-actions ml-review-actions">
+        {["APPROVE", "REJECT", "ESCALATE"].map(action => <Button key={action}
+          variant={action === "APPROVE" ? "primary" : "secondary"} onClick={() => submitReview(action)}
+          disabled={!mayReview || pending || !reason.trim()}>{readable(action)}</Button>)}
+      </div>
+    </Card>
+    <Card><h2>Human review history</h2>
+      {record.human_reviews?.length ? <ul className="ml-record-list">{record.human_reviews.map(review => <li key={review.id}>
+        <strong>{readable(review.action)}</strong><p>{review.reason}</p>
+        <small><code>{review.reviewer}</code>{review.verified_actor_id ? " · Verified actor" : " · Unverified"} · {date(review.created_at)}</small>
+      </li>)}</ul> : <p>No review decisions have been recorded.</p>}
+    </Card>
+    <Card><h2>Audit timeline</h2>
+      {record.audit_logs?.length ? <ol className="ml-record-list">{record.audit_logs.map(event => <li key={event.id}>
+        <strong>{readable(event.action)}</strong><p>{event.reason}</p>
+        <small>{event.previous_state ? readable(event.previous_state) + " to " : ""}{readable(event.new_state)} · <code>{event.actor}</code> · {date(event.created_at)}</small>
+      </li>)}</ol> : <p>No audit events are available.</p>}
+    </Card>
+  </div>;
+}

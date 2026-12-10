@@ -27,7 +27,7 @@ Financial routes use the verified session's organization and membership. A missi
 
 | Method and path | Query/body | 200 response |
 | --- | --- | --- |
-| `GET /api/v1/exceptions` | `status` or `status_filter`, `severity`, `exception_type`, `page` (>=1), `page_size` (1-100) | Paginated `exceptions` list |
+| `GET /api/v1/exceptions` | `status` or `status_filter`, `severity`, `exception_type`, `q` (case-insensitive literal search of exception and payment IDs, up to 100 characters), `page` (>=1), `page_size` (1-100) | Paginated `exceptions` list and filtered tenant total |
 | `GET /api/v1/exceptions/analytics/summary` | None | Exception and financial analytics |
 | `GET /api/v1/exceptions/{exception_id}` | Path ID | Exception, deterministic intelligence, evidence, reviews, audit logs |
 | `GET /api/v1/exceptions/{exception_id}/investigations` | Path ID | Persisted investigation history, newest first |
