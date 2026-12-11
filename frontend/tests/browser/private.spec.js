@@ -213,6 +213,14 @@ test("private HTTPS organization settings, team and isolated switching", async (
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(axe.violations.map(issue => issue.id)).toEqual([]);
       await page.screenshot({ path: path.join(directory, route + "-" + name + ".png"), fullPage: true });
+      if (name === "mobile" && route === "settings") {
+        const toggle = page.getByRole("button", { name: "Toggle workspace navigation" });
+        await toggle.click();
+        await expect(page.getByRole("combobox", { name: "Organization", exact: true })).toBeVisible();
+        await page.screenshot({ path: path.join(directory, "settings-mobile-switcher.png") });
+        await page.keyboard.press("Escape");
+        await expect(toggle).toBeFocused();
+      }
     }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
