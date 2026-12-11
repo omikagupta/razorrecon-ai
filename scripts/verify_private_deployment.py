@@ -1,7 +1,6 @@
 """Start, verify and remove a disposable private Compose deployment."""
 
 import json
-from hashlib import file_digest
 import os
 import secrets
 import subprocess
@@ -173,13 +172,14 @@ def main():
             observe_services(env)
             tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                  "bash", "/ops/backup.sh", "/work/financial.gpg")
-            with (directory / "financial.gpg").open("rb") as archive:
-                digest = file_digest(archive, "sha256").digest()
+            checksum = ("sha256sum", "/work/financial.gpg")
+            digest = tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
+                          *checksum, capture=True).stdout
             duplicate = tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                              "bash", "/ops/backup.sh", "/work/financial.gpg", check=False, capture=True)
             assert duplicate.returncode and "File exists" in duplicate.stderr
-            with (directory / "financial.gpg").open("rb") as archive:
-                assert file_digest(archive, "sha256").digest() == digest
+            assert tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
+                        *checksum, capture=True).stdout == digest
             start_restore(env)
             tool(env, directory, "restore-db", "postgres", "DB_BOOTSTRAP_PASSWORD",
                  "psql", "-X", "-f", "/ops/provision.sql")
