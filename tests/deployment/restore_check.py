@@ -5,7 +5,8 @@ from sqlalchemy import create_engine, text
 FINANCIAL = (
     "merchants", "orders", "payments", "settlements", "fees", "refunds", "adjustments",
     "reconciliation_runs", "reconciliation_results", "exceptions", "evidence",
-    "investigations", "human_reviews", "audit_logs",
+    "investigations", "human_reviews", "audit_logs", "financial_imports", "financial_import_records",
+    "payment_taxes",
 )
 IDENTITY = ("organizations", "account_users", "organization_memberships", "account_sessions",
             "account_challenges", "account_attempt_windows")
@@ -27,7 +28,9 @@ def fingerprints(dsn):
             WHERE policyname = 'live_runtime_session' AND schemaname = 'public'
         """)).scalar_one()
         assert rls == len(FINANCIAL)
-        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "29bdc769e823"
+        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "51cf9a3b1042"
+        assert db.execute(text("SELECT count(*) FROM financial_import_records")).scalar_one() >= 240
+        assert db.execute(text("SELECT count(*) FROM payment_taxes")).scalar_one() >= 1
         return {
             table: db.execute(text(f"""
                 SELECT count(*), md5(string_agg(to_jsonb(row)::text, chr(10) ORDER BY to_jsonb(row)::text))

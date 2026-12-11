@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.v1.workspace_access import read_workspace
+from app.models.financial import Payment
 from app.models.reconciliation import (
     ExceptionRecord,
 )
@@ -94,6 +95,7 @@ def dashboard_summary(
     )
 
     return {
+        "has_payments": db.query(Payment.id).first() is not None,
         "transactions": {
             "total": total_transactions,
             "matched": matched_transactions,

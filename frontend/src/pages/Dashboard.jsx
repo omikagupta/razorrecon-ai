@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, RefreshCw, ShieldAlert } from "lucide-reac
 import { getDashboardAnalytics, runReconciliation } from "../services/api.js";
 import { formatTotals } from "../services/money.js";
 import { Loading } from "../components/ui.jsx";
+import { WorkspaceOnboarding } from "./FinancialWorkspace.jsx";
 
 function percent(value) {
   return `${((Number(value) || 0) * 100).toFixed(1)}%`;
@@ -16,7 +17,7 @@ function number(value) {
 
 function Dashboard() {
   const navigate = useNavigate();
-  const { canOperate } = useOutletContext();
+  const { canOperate, demo } = useOutletContext();
   const [analytics, setAnalytics] = useState(null);
   const [error, setError] = useState(null);
   const [running, setRunning] = useState(false);
@@ -89,6 +90,7 @@ function Dashboard() {
       {transactions.total === 0 && <div className="alert-card">
         <span>No reconciled payments are available for this organization yet.</span>
       </div>}
+      {analytics.has_payments === false && canOperate && !demo && <WorkspaceOnboarding />}
 
       {completedRun && (
         <div className="alert-card alert-success run-notice">

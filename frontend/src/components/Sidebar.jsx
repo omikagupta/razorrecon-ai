@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   History,
   ShieldCheck,
+  ReceiptText,
+  Upload,
 } from "lucide-react";
 
 const navigation = [
@@ -11,6 +13,16 @@ const navigation = [
     name: "Dashboard",
     path: "/app",
     icon: LayoutDashboard,
+  },
+  {
+    name: "Transactions",
+    path: "/app/transactions",
+    icon: ReceiptText,
+  },
+  {
+    name: "Imports",
+    path: "/app/imports",
+    icon: Upload,
   },
   {
     name: "Exceptions",
@@ -24,7 +36,7 @@ const navigation = [
   },
 ];
 
-function Sidebar({ isOpen = false, onClose }) {
+function Sidebar({ isOpen = false, onClose, demo }) {
   return (
     <aside className={`sidebar ${isOpen ? "open" : ""}`}>
       <div className="brand">
@@ -41,7 +53,7 @@ function Sidebar({ isOpen = false, onClose }) {
       <nav className="navigation" id="workspace-navigation" aria-label="Workspace navigation">
         <p className="nav-label">OPERATIONS</p>
 
-        {navigation.map((item) => {
+        {navigation.filter(item => !demo || !["/app/transactions", "/app/imports"].includes(item.path)).map((item) => {
           const Icon = item.icon;
 
           return (

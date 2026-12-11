@@ -16,6 +16,7 @@ from app.db.workspace import workspace_session
 from app.main import app
 from app.models.financial import Merchant, Order, Payment, Settlement
 from app.models.reconciliation import Evidence, ExceptionRecord, HumanReview, ReconciliationRun
+from app.services.ingestion.workspace_csv import template
 from app.services.reconciliation.engine import run_payment_settlement_reconciliation
 from app.services.reconciliation.matcher import reconcile_payment
 from app.services.reconciliation.persistence import persist_reconciliation_results
@@ -90,6 +91,84 @@ def call(token, method, route, **kwargs):
     headers = {"Origin": ORIGIN, "Cookie": f"{cookie_name()}={token}", **kwargs.pop("headers", {})}
     with TestClient(app, base_url=ORIGIN) as client:
         return client.request(method, f"{API}{route}", headers=headers, **kwargs)
+
+
+def preview(token, kind, content):
+    return call(token, "POST", "/imports/preview/" + kind, content=content, headers={"Content-Type": "text/csv"})
+
+
+def test_financial_import_lifecycle_and_isolation(tenants):
+    first, _, (actor, analyst), (_, auditor), (_, reviewer), (_, other) = tenants
+    assert preview("", "payments", template("payments")).status_code == 401
+    assert preview(auditor, "payments", template("payments")).status_code == 403
+    assert preview(reviewer, "payments", template("payments")).status_code == 403
+    assert preview(analyst, "payments", b"x" * (128 * 1024 + 1)).status_code == 413
+    bad = preview(analyst, "payments", b"\xff").json()
+    assert bad["status"] == "invalid" and "UTF-8" in bad["errors"][0]["message"]
+    missing = preview(analyst, "settlements", template("settlements")).json()
+    assert missing["status"] == "invalid" and "missing" in missing["errors"][0]["message"]
+    sample = template("payments").replace("100.00", "9007199254740993.07")
+    batch = preview(analyst, "payments", sample).json()
+    assert batch["status"] == "ready" and batch["preview"][0]["data"]["amount"] == "9007199254740993.07"
+    endpoint = "/imports/" + batch["id"]
+    assert call(auditor, "GET", endpoint).status_code == 200
+    assert call(reviewer, "POST", endpoint + "/confirm").status_code == 403
+    assert call(other, "GET", endpoint).status_code == 404
+    assert call(other, "POST", endpoint + "/confirm").status_code == 404
+    assert call(analyst, "GET", "/transactions/sample-pay").status_code == 404
+
+    def confirm(_):
+        result = call(analyst, "POST", endpoint + "/confirm")
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(confirm, range(2)))
+    assert results[0] == results[1] and results[0]["committed_by"] == str(actor)
+    assert preview(analyst, "payments", sample).json()["id"] == batch["id"]
+    assert preview(analyst, "payments", template("payments")).json()["status"] == "invalid"
+    for kind in ("settlements", "refunds", "fees", "taxes", "adjustments"):
+        item = preview(analyst, kind, template(kind)).json()
+        assert item["status"] == "ready", item
+        response = call(analyst, "POST", f"/imports/{item['id']}/confirm")
+        assert response.status_code == 200 and response.json()["status"] == "committed", response.text
+    detail = call(auditor, "GET", "/transactions/sample-pay").json()
+    assert detail["payment"]["tax_amount"] == "0.50"
+    assert detail["adjustments"][0]["amount"] == "-1.00"
+    assert detail["payment"]["amount"] == "9007199254740993.07"
+    assert call(other, "GET", "/transactions/sample-pay").status_code == 404
+    other_batch = preview(other, "payments", template("payments")).json()
+    assert call(other, "POST", f"/imports/{other_batch['id']}/confirm").json()["status"] == "committed"
+    assert call(other, "GET", "/transactions/sample-pay").json()["payment"]["amount"] == "100.00"
+    run = call(analyst, "POST", "/reconciliation-runs")
+    assert run.status_code == 200, run.text
+    scope = f"/transactions?q=sample&currency=INR&start=2026-01-01&end=2026-01-01&import_id={batch['id']}"
+    assert len(call(analyst, "GET", scope).json()["items"]) == 1
+    assert call(analyst, "GET", scope + "&page=2").json() == {"items": [], "has_next": False}
+    with workspace_session(first) as db:
+        assert db.execute(text("""SELECT count(*) FROM audit_logs WHERE transaction_id='sample-pay'
+            AND action='FINANCIAL_IMPORT' AND verified_actor_id=:actor"""), {"actor": actor}).scalar_one() == 6
+
+
+def test_financial_import_batch_conflict_and_synthetic(tenants):
+    _, _, (_, analyst), _, _, (_, other) = tenants
+    sample = template("payments")
+    first = preview(analyst, "payments", sample).json()
+    second = preview(analyst, "payments", sample + sample.splitlines()[1].replace("sample-pay", "another-pay") + "\n").json()
+    assert second["status"] == "ready"
+    assert call(analyst, "POST", f"/imports/{first['id']}/confirm").json()["status"] == "committed"
+    stale = call(analyst, "POST", f"/imports/{second['id']}/confirm").json()
+    assert stale["status"] == "invalid"
+    assert call(analyst, "GET", "/transactions/another-pay").status_code == 404
+    synthetic = "/imports/synthetic/load"
+    assert call(analyst, "POST", synthetic, json={"confirmed": False}).status_code == 422
+    result = call(analyst, "POST", synthetic, json={"confirmed": True}).json()
+    assert result["status"] == "committed"
+    assert call(analyst, "POST", synthetic, json={"confirmed": True}).json() == result
+    assert call(other, "GET", "/transactions/" + result["payment_id"]).status_code == 404
+    assert call(analyst, "GET", "/transactions/" + result["payment_id"]).json()["payment"]["source"] == "synthetic"
+    assert call(analyst, "POST", "/accounts/logout").status_code == 204
+    assert call(analyst, "GET", "/imports").status_code == 401
 
 
 def test_tenant_http_and_nested_queries(tenants):

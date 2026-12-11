@@ -80,6 +80,18 @@ function requiredId(value, label) {
 }
 
 export const getDashboardAnalytics = () => request("/dashboard/summary");
+export const importTemplate = kind => `${API_BASE_URL}/imports/templates/${encodeURIComponent(kind)}`;
+export const previewFinancialImport = (kind, file) => request("/imports/preview/" + encodeURIComponent(kind), {
+  method: "POST", body: file, headers: { "Content-Type": "text/csv" },
+});
+export const financialImport = id => request("/imports/" + encodeURIComponent(id));
+export const confirmFinancialImport = id => request("/imports/" + encodeURIComponent(id) + "/confirm", { method: "POST" });
+export const importHistory = page => request("/imports?page=" + page);
+export const loadSyntheticWorkspace = () => request("/imports/synthetic/load", {
+  method: "POST", body: JSON.stringify({ confirmed: true }), headers: { "Content-Type": "application/json" },
+});
+export const listTransactions = filters => request("/transactions?" + filters);
+export const transactionDetails = id => request("/transactions/" + encodeURIComponent(id));
 export const getExceptionTrends = () => request("/dashboard/exception-trends");
 export const getExceptions = (params = {}) => request(exceptionPath(params));
 export const getReconciliationRuns = () => request("/reconciliation-runs");

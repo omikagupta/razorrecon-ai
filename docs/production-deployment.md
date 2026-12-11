@@ -50,3 +50,18 @@ For an external provider, set `ACCOUNT_SMTP_HOST`, `ACCOUNT_SMTP_PORT`, `ACCOUNT
 Operational API logs use request IDs and route templates with status and latency. The edge logs request IDs and timing without query strings. On the internal API, `/internal/metrics` reports per-process status counters and cumulative latency. Scrape from a trusted internal network. The edge returns 404 for the metrics path.
 
 Rough starting estimate for a modest synthetic pilot is 2 vCPU, 2–4 GiB RAM and 10 GiB disk plus separate archive storage. This is an estimate, not a sizing guarantee. Argon2 concurrency, PostgreSQL cache and disk reserve, and reconciliation run size dominate capacity. With one successful offline backup each day, the assumed RPO is up to 24 hours, excluding missed backups. RTO remains uncommitted until timed drills include restore, privileges, checks, and cutover on representative data.
+## Import schema and rollback
+
+Revision `51cf9a3b1042` adds batch state, financial provenance and payment
+taxes with tenant- and session-bound RLS. Apply it with the private Compose
+migrator before updating the app. The backup role receives explicit read
+policies for the three new tables. The restore drill checks every new table
+and confirms that imported record provenance survives the encrypted restore.
+Only the CSV preview route has a higher 128 KiB request limit and its own
+edge rate limit. The general body limit stays at 16 KiB.
+
+The migration refuses downgrade once any import history exists. To roll back
+the application, keep the schema and compatible role grants in place. If a
+previous image cannot safely operate with the imported records, hold traffic
+and roll forward. Restore only into a separate, verified database using the
+backup procedure above.

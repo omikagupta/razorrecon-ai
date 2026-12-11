@@ -76,3 +76,25 @@ Reuse an `Idempotency-Key` within the active organization to retrieve the
 same run on a retry. Without a key, unchanged reconciliation inputs reuse the
 same run. Dashboard and run responses provide currency-specific totals.
 Combined amounts are null for mixed or unclassified currency data.
+## Financial imports and transactions
+
+All operations below require a verified organization session. Mutation
+routes additionally require the configured Origin and an owner,
+administrator or analyst role.
+
+| Method | Route under `/api/v1` | Behavior |
+| --- | --- | --- |
+| GET | `/imports/templates/{kind}` | Download a CSV sample and exact header. |
+| POST | `/imports/preview/{kind}` | Send `text/csv` bytes, up to 128 KiB, to persist a validated preview. |
+| GET | `/imports?page=1` | Return 20 batches per page with actor IDs, timestamps, counts and validation summaries. |
+| GET | `/imports/{id}` | Return status, up to 20 staged rows and safe row errors. |
+| POST | `/imports/{id}/confirm` | Revalidate and commit the batch atomically. Inspect the persisted status before displaying success. |
+| POST | `/imports/synthetic/load` | Send `{"confirmed":true}` to load the isolated evaluation dataset. |
+| GET | `/transactions` | List payments by `page`, with optional `q`, `currency`, `status`, `start`, `end`, `import_id` and `outcome`. Dates are inclusive UTC calendar dates. |
+| GET | `/transactions/{payment_id}` | Return amounts as exact strings, related records and linked exceptions and runs. |
+
+A CSV with invalid fields returns an `invalid` batch and a row-level
+summary. Unsupported media types return 415, oversized requests return 413,
+and preview throttling returns 429. Foreign batch IDs and payment IDs follow
+the same 404 path as missing records. Filters never select a different tenant.
+See the [CSV field reference](financial-imports.md).

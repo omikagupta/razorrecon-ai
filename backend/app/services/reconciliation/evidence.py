@@ -1,6 +1,7 @@
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models.ownership import assert_organization
+from app.models.ownership import DEMO_ORGANIZATION_ID, assert_organization
 from app.models.financial import (
     Adjustment,
     Fee,
@@ -34,6 +35,13 @@ def generate_evidence(
         return 0
 
     evidence_count = 0
+    tax_amount = payment.tax_amount
+    if payment.organization_id != DEMO_ORGANIZATION_ID:
+        imported_tax = db.execute(text("""
+            SELECT amount FROM payment_taxes WHERE organization_id=:org AND payment_id=:payment
+        """), {"org": payment.organization_id, "payment": payment.payment_id}).scalar_one_or_none()
+        if imported_tax is not None:
+            tax_amount = imported_tax
 
     # ---------------------------------------------------------
     # Payment evidence
@@ -49,7 +57,7 @@ def generate_evidence(
                 f"Payment {payment.payment_id}: "
                 f"amount={payment.amount}, "
                 f"currency={payment.currency}, "
-                f"tax={payment.tax_amount}, "
+                f"tax={tax_amount}, "
                 f"status={payment.status}, "
                 f"merchant={payment.merchant_id}"
             ),

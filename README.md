@@ -1271,3 +1271,11 @@ Next deliverables:
 This project is intended as an educational and internship portfolio project.
 
 All financial data used by the project is synthetic.
+## Self-service financial workspace
+
+After verifying your account, open **Imports** to download CSV templates,
+preview row validation and confirm records in your organization. The
+**Transactions** explorer links imported payments to settlements, fees,
+refunds, adjustments, reconciliation runs and exception evidence. The empty
+workspace also offers an explicitly labelled synthetic evaluation dataset.
+See the [financial import formats and permission matrix](docs/financial-imports.md).

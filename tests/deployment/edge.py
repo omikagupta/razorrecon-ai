@@ -157,12 +157,14 @@ def run():
         recovery = receive("reset-password", captured)
         post(edge, "reset-password", {"token": recovery, "password": password + " new"}, 204)
         assert edge.get("/api/v1/accounts/session").status_code == 401
+        assert edge.get("/api/v1/imports").status_code == 401
         post(edge, "reset-password", {"token": recovery, "password": password + " new"}, 400)
         post(edge, "login", {"email": account_email, "password": password + " new"}, 204)
         print("PASS: HTTPS redirect and cookies, Origin enforcement, TLS SMTP capture, expiry, replay and revocation")
 
         oversized = edge.post("/api/v1/accounts/login", content=b"x" * 17000, headers={"Origin": ORIGIN})
         assert oversized.status_code == 413
+        verify_import(edge, organization)
 
     def burst(i):
         with httpx.Client(base_url=ORIGIN, verify=TLS, timeout=12) as client:
@@ -190,6 +192,42 @@ def run():
                           {"hash": spoofed}).scalar_one() == 0
     assert "razorrecon_http_requests_total" in httpx.get("http://backend:8000/internal/metrics").text
     print("PASS: 16 KiB body limit, concurrent registration/login throttling, trusted edge IP and private metrics")
+
+
+def verify_import(edge, organization):
+    header = "payment_id,order_id,merchant_id,merchant_name,order_amount,order_status,amount,currency,status,payment_timestamp"
+    lines = [f"benchmark-pay-{i},benchmark-order-{i},benchmark-merchant,Synthetic benchmark,100.00,PAID,"
+             "100.00,INR,CAPTURED,2026-01-01T12:00:00Z" for i in range(240)]
+    payload = ("\n".join([header, *lines]) + "\n").encode()
+    assert 16 * 1024 < len(payload) < 128 * 1024
+    headers = {"Origin": ORIGIN, "Content-Type": "text/csv"}
+    endpoint = "/api/v1/imports/preview/payments"
+    assert edge.post(endpoint, content=b"x" * (128 * 1024 + 1), headers=headers).status_code == 413
+    start = time.perf_counter()
+    preview = edge.post(endpoint, content=payload, headers=headers)
+    preview_ms = (time.perf_counter() - start) * 1000
+    assert preview.status_code == 200 and preview.json()["status"] == "ready", preview.text
+    start = time.perf_counter()
+    committed = edge.post(f"/api/v1/imports/{preview.json()['id']}/confirm", headers=headers)
+    commit_ms = (time.perf_counter() - start) * 1000
+    assert committed.status_code == 200 and committed.json()["status"] == "committed", committed.text
+    start = time.perf_counter()
+    query = edge.get("/api/v1/transactions?q=benchmark-pay&currency=INR")
+    query_ms = (time.perf_counter() - start) * 1000
+    assert query.status_code == 200 and len(query.json()["items"]) == 20 and query.json()["has_next"]
+    tax = edge.post("/api/v1/imports/preview/taxes", content=b"payment_id,amount\nbenchmark-pay-0,0.25\n", headers=headers)
+    assert tax.status_code == 200 and tax.json()["status"] == "ready", tax.text
+    saved_tax = edge.post(f"/api/v1/imports/{tax.json()['id']}/confirm", headers=headers)
+    assert saved_tax.status_code == 200 and saved_tax.json()["status"] == "committed", saved_tax.text
+    with admin.connect() as db:
+        plan = db.execute(text("""
+            EXPLAIN (ANALYZE, FORMAT JSON) SELECT payment_id FROM payments
+            WHERE organization_id=:org AND currency='INR' AND starts_with(lower(payment_id),'benchmark-pay')
+            ORDER BY payment_timestamp DESC,id DESC LIMIT 21
+        """), {"org": organization}).scalar_one()[0]
+        index = plan["Plan"]["Plans"][0].get("Index Name", plan["Plan"]["Plans"][0]["Node Type"])
+    print(f"PASS: HTTPS CSV {len(payload)} bytes, 240 rows, preview {preview_ms:.1f} ms, "
+          f"commit {commit_ms:.1f} ms ({240000 / commit_ms:.0f} rows/s), query {query_ms:.1f} ms, plan {index}")
 
 
 if __name__ == "__main__":

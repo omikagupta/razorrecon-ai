@@ -82,3 +82,12 @@ jobs:
       - run: python scripts/verify_private_deployment.py
         env:
           PRIVATE_BROWSER_CHECKS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: private-import-browser-captures
+          path: |
+            frontend/test-results/screenshots/import-*.png
+            frontend/test-results/screenshots/transaction-explorer*.png
+          retention-days: 7
+          if-no-files-found: ignore

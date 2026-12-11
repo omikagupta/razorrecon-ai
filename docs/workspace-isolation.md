@@ -41,3 +41,9 @@ For verified reviews, the scoped exception row lock serializes competing decisio
 ### Public release prerequisites
 
 The local Compose deployment uses its administrative database connection for account queries and migration startup and switches to the scoped role for financial transactions. Before public release, validate separated database migration and runtime credentials, ingress limits and proxy trust, real SMTP delivery and recovery, HTTPS cookies and CSRF behind the public-equivalent edge, and encrypted backup restoration. Verify that lookup and response volumes are bounded for the staged dataset. Preserve branch-specific Vercel preview guards and keep public deployment independently authorized.
+### Import and explorer permissions
+
+The [financial import permission matrix](financial-imports.md#workspace-permission-matrix)
+covers transaction browsing, CSV preview and confirmation, and isolated
+synthetic onboarding. The session supplies both organization and actor;
+new import tables apply the same session-bound PostgreSQL policies.

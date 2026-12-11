@@ -83,3 +83,27 @@ workspace dashboard and exception detail headings appeared in 368 ms,
 942 ms and 952 ms, respectively. Their DOMContentLoaded times were 82 ms,
 48 ms and 60 ms. The workspace data for this timing sample came from
 synthetic fixtures on loopback. Field Core Web Vitals remain unmeasured.
+## Self-service financial import candidate
+
+The [financial import guide](financial-imports.md) documents the supported
+CSV shapes, 128 KiB and 500-record ceilings, exact monetary semantics and
+permissions. The new routes use the verified account's organization and
+actor. The migration adds scoped batch state, permanent provenance and
+payment taxes without rewriting existing financial records.
+
+- The legacy-seeded PostgreSQL 16 migration round trip preserved the
+  original fingerprints and account session. The regression suite passed
+  197 tests with 11 dependency deprecation warnings.
+- Frontend lint, build and dependency audit passed. Vitest passed 11 tests.
+  The production browser suite passed 18 tests with six planned duplicate
+  skips, and its 24 representative axe scans reported zero violations.
+- In one disposable HTTPS drill, a 31,093-byte CSV with 240 payments
+  previewed in 46.7 ms and committed in 338.4 ms (709 rows/s). A filtered
+  20-payment page returned in 69.3 ms. PostgreSQL used
+  `ix_payments_workspace_date` for the representative date-ordered
+  filter query. These are local observations on synthetic data. Production
+  capacity and large-organization reconciliation remain unmeasured.
+
+The private drill and its screenshot artifacts run in GitHub Actions.
+Public release remains NO-GO. The Vercel and external provider blockers
+from the previous candidate still apply.

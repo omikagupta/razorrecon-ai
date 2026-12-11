@@ -217,3 +217,22 @@ def test_multiple_transactions_are_loaded(tmp_path):
     assert len(transactions) == 2
     assert transactions[0].transaction_id == "txn_001"
     assert transactions[1].transaction_id == "txn_002"
+def test_workspace_csv_strict_validation():
+    from app.services.ingestion.workspace_csv import parse_csv, template
+
+    sample = template("payments")
+    for original, invalid in (
+        ("100.00", "1e2"),
+        ("100.00", "1.001"),
+        ("INR", "ZZZ"),
+        ("2026-01-01", "2026-02-30"),
+        ("12:00:00Z", "12:00:00"),
+    ):
+        assert parse_csv("payments", sample.replace(original, invalid).encode())[1]
+    header, record = sample.splitlines()
+    records, errors = parse_csv("payments", f"{header}\n{record}\n{record}\n".encode())
+    assert len(records) == 1
+    assert errors == [{"row": 3, "message": "Duplicate business identifier in this file."}]
+    over_limit = "\n".join([header, *[record.replace("sample-pay", f"pay-{i}") for i in range(501)]])
+    assert "at most 500" in parse_csv("payments", over_limit.encode())[1][0]["message"]
+    assert parse_csv("adjustments", template("adjustments").encode())[0][0]["data"]["amount"] == "-1.00"

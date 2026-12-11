@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 
 async function signIn(page, email) {
   await page.getByLabel("Email address").fill(email);
@@ -86,4 +87,58 @@ test("private HTTPS workspace, five roles, review attribution and overlapping or
   await expect(page.getByRole("heading", { name: "INR 100.00", exact: true })).toHaveCount(0);
   await page.goto(exceptionPath);
   await expect(page.getByRole("alert")).toContainText("Unable to load exception");
+});
+
+test("private HTTPS CSV wizard, validation, reconciliation and transaction exploration", async ({ page }) => {
+  test.setTimeout(120000);
+  const directory = path.resolve("test-results/screenshots");
+  await mkdir(directory, { recursive: true });
+  await page.goto("/app/imports/new");
+  await expect(page.getByRole("heading", { name: "Sign in to open your workspace" })).toBeVisible();
+  await page.goto("/login");
+  await signIn(page, process.env.BROWSER_FIXTURE_EMAIL);
+  await page.getByRole("link", { name: "Imports", exact: true }).click();
+  await page.getByRole("link", { name: "New import" }).click();
+  await page.getByLabel("CSV file").setInputFiles({
+    name: "malformed.csv", mimeType: "text/csv", buffer: Buffer.from("bad,header\n"),
+  });
+  await page.getByRole("button", { name: "Preview records" }).click();
+  await expect(page.getByText(/Use the exact column names/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm import" })).toBeDisabled();
+  await page.goto("/app/imports/new");
+  await expect(page.getByRole("heading", { name: "New financial import" })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "import-wizard.png"), fullPage: true });
+  const csv = "payment_id,order_id,merchant_id,merchant_name,order_amount,order_status,amount,currency,status,payment_timestamp\n" +
+    "browser-import-pay,browser-import-order,browser-import-merchant,Synthetic Browser,42.10,PAID,42.10,INR,CAPTURED,2026-01-01T12:00:00Z\n";
+  await page.getByLabel("CSV file").setInputFiles({ name: "payments.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Preview records" }).click();
+  await expect(page.getByRole("table", { name: "First 20 parsed records" })).toContainText("42.10");
+  await page.screenshot({ path: path.join(directory, "import-preview.png"), fullPage: true });
+  await page.getByRole("button", { name: "Confirm import" }).click();
+  await expect(page.getByText(/1 records committed/)).toBeVisible();
+  await page.getByRole("link", { name: "View imported transactions" }).click();
+  await expect(page.getByRole("table", { name: "Transactions" })).toContainText("INR 42.10");
+  await page.screenshot({ path: path.join(directory, "transaction-explorer.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map(issue => issue.id)).toEqual([]);
+  await page.screenshot({ path: path.join(directory, "transaction-explorer-mobile.png"), fullPage: true });
+  await page.getByRole("link", { name: "browser-import-pay" }).click();
+  await expect(page.getByRole("heading", { name: "browser-import-pay" })).toBeVisible();
+  await page.goto("/app/imports");
+  await expect(page.getByRole("table", { name: "Import history" })).toContainText("Committed");
+  await page.screenshot({ path: path.join(directory, "import-history-mobile.png"), fullPage: true });
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Run reconciliation" }).click();
+  await expect(page.getByText("Reconciliation completed", { exact: true })).toBeVisible();
+  await page.goto("/app/transactions/browser-import-pay");
+  await page.getByRole("link", { name: /missing settlement/i }).click();
+  await expect(page.getByText(/^Payment browser-import-pay: amount=42\.10/)).toBeVisible();
+  await expect(page.getByText(/^Order browser-import-order: amount=42\.10/)).toBeVisible();
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await signIn(page, "auditor-browser-fixture@example.org");
+  await page.goto("/app/imports/new");
+  await expect(page.getByRole("alert")).toContainText("Permission denied");
 });

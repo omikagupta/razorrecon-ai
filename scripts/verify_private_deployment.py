@@ -72,6 +72,7 @@ def verify_telemetry(env):
     assert '"event": "request_completed"' in event_log
     assert all(marker not in event_log for marker in (
         "#token=", "__Host-razorrecon_session=", "synthetic deployment verification password",
+        "benchmark-pay-0", "benchmark-merchant",
     ))
     print("PASS: structured edge and API telemetry with no test credentials or token links", flush=True)
 
