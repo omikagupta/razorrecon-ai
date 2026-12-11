@@ -24,14 +24,14 @@ export default function Audit() {
         setParams(submittedFilters(event.currentTarget));
       }}>
         <DateFilters params={params} />
-        <label className="ml-input">Action<select name="action" defaultValue={params.get("action") ?? ""}>
+        <div className="ml-input"><label htmlFor="audit-action">Action</label><select id="audit-action" name="action" defaultValue={params.get("action") ?? ""}>
           <option value="">All actions</option>
           {actions.map(value => <option key={value} value={value}>{readable(value)}</option>)}
-        </select></label>
-        <label className="ml-input">Entity<select name="entity" defaultValue={params.get("entity") ?? ""}>
+        </select></div>
+        <div className="ml-input"><label htmlFor="audit-entity">Entity</label><select id="audit-entity" name="entity" defaultValue={params.get("entity") ?? ""}>
           <option value="">All entities</option>
           {[...Object.keys(destinations), "report"].map(value => <option key={value} value={value}>{readable(value)}</option>)}
-        </select></label>
+        </select></div>
         <Input label="Verified actor ID" name="actor" maxLength={36} defaultValue={params.get("actor") ?? ""} />
         <Button type="submit">Apply filters</Button><Button variant="secondary" onClick={() => setParams({})}>Clear filters</Button>
       </form>

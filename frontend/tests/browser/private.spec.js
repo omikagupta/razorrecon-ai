@@ -153,11 +153,11 @@ test("private HTTPS reporting, CSV download, audit and mobile accessibility", as
   await expect(page.getByRole("heading", { name: "Amounts by currency" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Financial totals by currency" })).toContainText("INR");
   await page.screenshot({ path: path.join(directory, "reports-desktop.png"), fullPage: true });
-  const download = page.waitForEvent("download");
+  const download = page.waitForEvent("download", { timeout: 15000 });
   await page.getByRole("button", { name: "Export transactions CSV" }).click();
   expect((await download).suggestedFilename()).toBe("maritime-transactions.csv");
   await page.getByRole("link", { name: "Audit", exact: true }).click();
-  await page.getByLabel("Action", { exact: true }).selectOption("REPORT_EXPORT");
+  await page.getByRole("combobox", { name: "Action", exact: true }).selectOption("REPORT_EXPORT");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("table", { name: "Recorded audit events" })).toContainText("Report export");
   await page.screenshot({ path: path.join(directory, "audit-desktop.png"), fullPage: true });
