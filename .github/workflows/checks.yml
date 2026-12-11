@@ -83,6 +83,7 @@ jobs:
       - run: python scripts/verify_private_deployment.py
         env:
           PRIVATE_BROWSER_CHECKS: "1"
+          VERIFY_HOSTED_IMAGE: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

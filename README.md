@@ -1178,6 +1178,9 @@ Potential future integrations include:
 
 ## Deployment
 
+For a hard ₹0/month hosting budget, see the
+[full-stack free-tier profile and launch gates](docs/zero-cost-deployment.md).
+
 Phase 5A prepares an isolated operational rehearsal. See the
 [deployment architecture decision](docs/operational-architecture.md),
 [operations guide](docs/production-deployment.md),

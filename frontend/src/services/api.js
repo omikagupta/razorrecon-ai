@@ -35,11 +35,14 @@ async function request(path, options = {}, download = false) {
         window.dispatchEvent(new Event("maritime:unauthorized"));
       }
       if (payload?.error === "WORKSPACE_CHANGED") window.dispatchEvent(new Event("maritime:workspace-changed"));
+      const temporarilyUnavailable = [502, 503, 504].includes(response.status) && !payload;
       const error = new Error(
         payload?.detail?.message ||
           payload?.detail ||
           payload?.message ||
-          `Request failed (${response.status}).`
+          (temporarilyUnavailable
+            ? "The service may be starting or temporarily unavailable. Wait a moment and try again."
+            : `Request failed (${response.status}).`)
       );
       error.status = response.status;
       throw error;

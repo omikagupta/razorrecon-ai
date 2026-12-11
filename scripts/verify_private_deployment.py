@@ -33,7 +33,8 @@ def tool(env, directory, host, user, secret_key, *args, check=True, capture=Fals
         "-e", "PGHOST", "-e", "PGUSER", "-e", "PGPASSWORD", "-e", "PGDATABASE",
         "-e", "POSTGRES_DB", "-e", "BACKUP_PASSPHRASE_FILE",
         *[argument for key in ("DB_MIGRATION_PASSWORD", "DB_ACCOUNT_PASSWORD",
-                               "DB_FINANCE_PASSWORD", "DB_BACKUP_PASSWORD") for argument in ("-e", key)],
+                               "DB_FINANCE_PASSWORD", "DB_BACKUP_PASSWORD", "DB_MANAGED_OWNER_PASSWORD")
+          for argument in ("-e", key)],
         TOOLS, *args, check=check, capture=capture,
         env={**env, "PGHOST": host, "PGUSER": user, "PGPASSWORD": env[secret_key],
              "PGDATABASE": "razorrecon", "POSTGRES_DB": "razorrecon",
@@ -91,6 +92,39 @@ def observe_services(env):
         print(f"RESOURCE: {service} Docker memory after synthetic workflow: {usage}", flush=True)
 
 
+def verify_hosted_image(env):
+    image = f"{PROJECT}-hosted:local"
+    name = f"{PROJECT}-hosted"
+    if docker("inspect", name, capture=True, check=False).returncode == 0:
+        raise RuntimeError("Hosted verification container already exists.")
+    docker("build", "-f", "docker/render.Dockerfile", "-t", image, ".")
+    hosted_env = {
+        "PORT": "10000", "RENDER_EXTERNAL_HOSTNAME": "fixture.onrender.com",
+        "ACCOUNT_ORIGIN": "https://fixture.onrender.com", "CORS_ORIGINS": "https://fixture.onrender.com",
+        "ACCOUNT_SMTP_SECURITY": "starttls", "ACCOUNT_SMTP_PORT": "2525", "ACCOUNT_SMTP_HOST": "smtp-capture",
+        "ACCOUNT_SMTP_USER": "fixture", "ACCOUNT_SMTP_PASSWORD": "fixture-only", "ACCOUNT_SMTP_FROM": "fixture@example.org",
+        "DATABASE_URL": "postgresql+psycopg2://razorrecon_account:"
+                        + env["DB_ACCOUNT_PASSWORD"] + "@postgres/razorrecon",
+        "WORKSPACE_DATABASE_URL": "postgresql+psycopg2://razorrecon_finance:"
+                                  + env["DB_FINANCE_PASSWORD"] + "@postgres/razorrecon",
+    }
+    try:
+        # The local PostgreSQL fixture substitutes the hosted TLS endpoint. The
+        # immutable image retains its production DSN validator and entrypoint.
+        docker("run", "-d", "--rm", "--name", name, "--network", f"{PROJECT}_data",
+               "--memory", "512m", "--entrypoint", "tini",
+               "-v", f"{ROOT / 'tests' / 'deployment' / 'hosted_probe.py'}:/tmp/probe.py:ro",
+               *[item for key in hosted_env for item in ("-e", key)],
+               image, "--", "python", "-c",
+               "import run; run.validate_database = lambda env: None; raise SystemExit(run.serve())",
+               env={**env, **hosted_env})
+        docker("exec", name, "python", "/tmp/probe.py")
+        memory = docker("stats", "--no-stream", "--format", "{{.MemUsage}}", name, capture=True).stdout.strip()
+        print(f"RESOURCE: hosted image after probe: {memory}", flush=True)
+    finally:
+        docker("stop", "-t", "30", name, capture=True, check=False)
+
+
 def start_restore(env):
     docker(
         "run", "-d", "--rm", "--name", RESTORE, "--network", f"{PROJECT}_data",
@@ -145,7 +179,7 @@ def main():
         env = {
             **os.environ,
             **{f"DB_{role}_PASSWORD": secrets.token_hex(24) for role in
-               ("BOOTSTRAP", "MIGRATION", "ACCOUNT", "FINANCE", "BACKUP")},
+               ("BOOTSTRAP", "MIGRATION", "ACCOUNT", "FINANCE", "BACKUP", "MANAGED_OWNER")},
             "PRIVATE_TLS_DIR": directory.as_posix(),
             "PRIVATE_BACKEND_IMAGE": f"{PROJECT}-backend:local",
             "PRIVATE_FRONTEND_IMAGE": f"{PROJECT}-edge:local",
@@ -170,6 +204,8 @@ def main():
             docker(*COMPOSE, "run", "--rm", "verify", env=env)
             verify_telemetry(env)
             observe_services(env)
+            if env.get("VERIFY_HOSTED_IMAGE") == "1":
+                verify_hosted_image(env)
             tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                  "bash", "/ops/backup.sh", "/work/financial.gpg")
             checksum = ("sha256sum", "/work/financial.gpg")
@@ -181,8 +217,19 @@ def main():
             assert tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                         *checksum, capture=True).stdout == digest
             start_restore(env)
+            managed_owner = directory / "managed-owner.sql"
+            managed_owner.write_text(
+                "\\set ON_ERROR_STOP on\n"
+                "\\getenv owner_pw DB_MANAGED_OWNER_PASSWORD\n"
+                "CREATE ROLE rr_fixture_owner LOGIN CREATEROLE PASSWORD :'owner_pw';\n"
+                "ALTER DATABASE razorrecon OWNER TO rr_fixture_owner;\n",
+                encoding="ascii",
+            )
             tool(env, directory, "restore-db", "postgres", "DB_BOOTSTRAP_PASSWORD",
+                 "psql", "-X", "-f", "/work/managed-owner.sql")
+            tool(env, directory, "restore-db", "rr_fixture_owner", "DB_MANAGED_OWNER_PASSWORD",
                  "psql", "-X", "-f", "/ops/provision.sql")
+            print("PASS: non-superuser database owner provisioned restricted restore roles", flush=True)
             restore_start = time.monotonic()
             tool(env, directory, "restore-db", "razorrecon_migrator", "DB_MIGRATION_PASSWORD",
                  "bash", "/ops/restore.sh", "/work/financial.gpg")

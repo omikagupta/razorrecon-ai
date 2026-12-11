@@ -1,5 +1,15 @@
 # Release readiness
 
+## Phase 5B zero-cost portfolio candidate
+
+The [zero-cost guide](zero-cost-deployment.md) supersedes the paid Phase 5A
+budget examples. The candidate combines a same-origin Render Free image,
+direct restricted Neon Free database connections, conditional Brevo Free
+STARTTLS delivery and independent encrypted backup storage. Private synthetic
+evaluation remains GO. Merge and public deployment remain **NO-GO** pending
+authorization and hosted verification of ingress, role provisioning, inbox
+delivery, resource limits, budget settings, recovery and deployment triggers.
+
 ## Phase 5A operations candidate
 
 | Gate | Verdict |
