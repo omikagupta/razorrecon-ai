@@ -4,30 +4,13 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertTriangle,
-  XCircle,
-  Clock3,
   FileWarning,
   TrendingUp,
 } from "lucide-react";
 
 import { getReconciliationRunDetails } from "../services/api.js";
-
-function formatCurrency(value) {
-  if (value === null || value === undefined || value === "") {
-    return "₹0.00";
-  }
-
-  const number = Number(value);
-
-  if (Number.isNaN(number)) {
-    return `₹${value}`;
-  }
-
-  return `₹${number.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+import { formatMoney, formatTotals } from "../services/money.js";
+import { Alert, Button, Loading } from "../components/ui.jsx";
 
 function formatDate(value) {
   if (!value) {
@@ -62,6 +45,9 @@ function getStatusClass(status) {
     case "CURRENCY_MISMATCH":
       return "status-currency";
 
+    case "DUPLICATE_SETTLEMENT":
+      return "status-mismatch";
+
     case "COMPLETED":
       return "status-completed";
 
@@ -78,27 +64,26 @@ function getStatusClass(status) {
 
 function RunDetails() {
   const { runId } = useParams();
+  return <RunRecord key={runId} runId={runId} />;
+}
+
+function RunRecord({ runId }) {
   const navigate = useNavigate();
 
   const [details, setDetails] = useState(null);
   const [error, setError] = useState(null);
   const [resultFilter, setResultFilter] = useState("ALL");
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    async function loadRunDetails() {
-      try {
-        setError(null);
-
-        const data = await getReconciliationRunDetails(runId);
-
-        setDetails(data);
-      } catch (err) {
-        setError(err.message);
-      }
-    }
-
-    loadRunDetails();
-  }, [runId]);
+    let active = true;
+    getReconciliationRunDetails(runId).then(
+      data => { if (active) setDetails(data); },
+      err => { if (active) setError(err.message); },
+    );
+    return () => { active = false; };
+  }, [runId, attempt]);
 
   const filteredResults = useMemo(() => {
     if (!details?.results) {
@@ -114,44 +99,18 @@ function RunDetails() {
     );
   }, [details, resultFilter]);
 
-  if (error) {
-    return (
-      <div className="state-card error-state">
-        <XCircle size={42} />
-
-        <div>
-          <h2>Unable to load run</h2>
-          <p>{error}</p>
-
-          <button
-            className="secondary-button"
-            onClick={() => navigate("/runs")}
-          >
-            <ArrowLeft size={17} />
-            Back to Runs
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!details) {
-    return (
-      <div className="state-card">
-        <Clock3 size={38} />
-        <div>
-          <h2>Loading reconciliation run</h2>
-          <p>Fetching run analytics and reconciliation results...</p>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <Alert title="Unable to load run"><p>{error}</p>
+    <div className="ml-actions">
+      <Button onClick={() => { setError(null); setAttempt(value => value + 1); }}>Retry</Button>
+      <Button to="/app/runs" variant="secondary">Back to runs</Button>
+    </div>
+  </Alert>;
+  if (!details) return <Loading label="Loading reconciliation run…" />;
 
   const {
     run,
     summary,
     status_distribution = {},
-    results = [],
   } = details;
 
   const matchRate =
@@ -170,7 +129,7 @@ function RunDetails() {
       {/* Back */}
       <button
         className="back-button"
-        onClick={() => navigate("/runs")}
+        onClick={() => navigate("/app/runs")}
       >
         <ArrowLeft size={17} />
         Back to Reconciliation Runs
@@ -281,9 +240,7 @@ function RunDetails() {
           <span>Financial Difference</span>
 
           <h2>
-            {formatCurrency(
-              summary.total_financial_difference
-            )}
+            {formatTotals(summary.financials_by_currency, "total_difference")}
           </h2>
 
           <small>
@@ -341,7 +298,7 @@ function RunDetails() {
 
                     </div>
 
-                    <div className="progress-track">
+                    <div className="progress-track" aria-hidden="true">
                       <div
                         className={`progress-bar ${getStatusClass(
                           status
@@ -414,9 +371,7 @@ function RunDetails() {
             <div className="summary-total">
               <span>Total Financial Difference</span>
               <strong>
-                {formatCurrency(
-                  summary.total_financial_difference
-                )}
+                {formatTotals(summary.financials_by_currency, "total_difference")}
               </strong>
             </div>
 
@@ -445,6 +400,7 @@ function RunDetails() {
               setResultFilter(event.target.value)
             }
             className="result-filter"
+            aria-label="Filter transaction results"
           >
             <option value="ALL">All Results</option>
             <option value="MATCHED">Matched</option>
@@ -454,6 +410,7 @@ function RunDetails() {
             <option value="MISSING_SETTLEMENT">
               Missing Settlement
             </option>
+            <option value="DUPLICATE_SETTLEMENT">Multiple settlements</option>
             <option value="CURRENCY_MISMATCH">
               Currency Mismatch
             </option>
@@ -461,19 +418,19 @@ function RunDetails() {
 
         </div>
 
-        <div className="table-wrapper">
+        <div className="table-wrapper" tabIndex={0} role="region" aria-label="Scrollable reconciliation results">
 
           <table className="professional-table">
 
             <thead>
               <tr>
-                <th>Transaction</th>
-                <th>Status</th>
-                <th>Expected</th>
-                <th>Actual</th>
-                <th>Difference</th>
-                <th>Match Method</th>
-                <th>Confidence</th>
+                <th scope="col">Transaction</th>
+                <th scope="col">Status</th>
+                <th scope="col">Expected</th>
+                <th scope="col">Actual</th>
+                <th scope="col">Difference</th>
+                <th scope="col">Match Method</th>
+                <th scope="col">Confidence</th>
               </tr>
             </thead>
 
@@ -510,28 +467,22 @@ function RunDetails() {
                     </td>
 
                     <td>
-                      {formatCurrency(
-                        result.expected_amount
-                      )}
+                      {formatMoney(result.expected_amount, result.expected_currency)}
                     </td>
 
                     <td>
-                      {formatCurrency(
-                        result.actual_amount
-                      )}
+                      {formatMoney(result.actual_amount, result.actual_currency)}
                     </td>
 
                     <td>
                       <span
                         className={
-                          Number(result.difference) > 0
+                          /[1-9]/.test(result.difference ?? "")
                             ? "difference-negative"
                             : "difference-zero"
                         }
                       >
-                        {formatCurrency(
-                          result.difference
-                        )}
+                        {formatMoney(result.difference, result.expected_currency)}
                       </span>
                     </td>
 

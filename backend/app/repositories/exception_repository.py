@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.reconciliation import (
@@ -33,6 +34,7 @@ class ExceptionRepository:
         exception_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        search: str | None = None,
     ) -> tuple[list[ExceptionRecord], int]:
         """
         Return filtered and paginated exceptions.
@@ -49,6 +51,11 @@ class ExceptionRepository:
         """
 
         query = self.db.query(ExceptionRecord)
+        if search:
+            query = query.filter(or_(
+                ExceptionRecord.exception_id.icontains(search, autoescape=True),
+                ExceptionRecord.transaction_id.icontains(search, autoescape=True),
+            ))
 
         # ---------------------------------------------------------
         # FILTER BY STATUS

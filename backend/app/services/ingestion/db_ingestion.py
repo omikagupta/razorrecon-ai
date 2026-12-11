@@ -112,7 +112,6 @@ def ingest_transactions(
             order_id=order_id,
             merchant_id=transaction.merchant_id,
             amount=transaction.payment_amount,
-            tax_amount=transaction.tax_amount,
             currency=transaction.payment_currency,
             status=transaction.payment_status,
             created_at=transaction.payment_timestamp,
@@ -125,7 +124,7 @@ def ingest_transactions(
         # -----------------------------------------------------
         # Payment
         # -----------------------------------------------------
-        payment_id = transaction.payment_id
+        payment_id = transaction.payment_id or None
 
         if payment_id and payment_id not in existing_payment_ids:
 
@@ -134,6 +133,7 @@ def ingest_transactions(
                 order_id=order_id,
                 merchant_id=transaction.merchant_id,
                 amount=transaction.payment_amount,
+                tax_amount=transaction.tax_amount,
                 currency=transaction.payment_currency,
                 status=transaction.payment_status,
                 payment_timestamp=transaction.payment_timestamp,

@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy.orm import Session
+from app.models.ownership import assert_organization
 
 from app.models.reconciliation import (
     AuditLog,
@@ -24,6 +26,7 @@ class ExceptionService:
         exception_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        search: str | None = None,
     ):
         return self.repository.list(
             status=status,
@@ -31,6 +34,7 @@ class ExceptionService:
             exception_type=exception_type,
             limit=limit,
             offset=offset,
+            search=search,
         )
 
     def get_exception(
@@ -64,6 +68,8 @@ class ExceptionService:
         reviewer: str,
         action: str,
         reason: str,
+        *,
+        verified_actor_id: UUID | None = None,
     ) -> dict:
         """
         Apply a human review decision atomically.
@@ -77,6 +83,7 @@ class ExceptionService:
         database transaction.
         """
 
+        assert_organization(self.db, exception)
         if exception.status != "OPEN":
             raise ValueError(
                 "Only OPEN exceptions can be reviewed."
@@ -119,6 +126,7 @@ class ExceptionService:
             human_review = HumanReview(
                 exception_id=exception.exception_id,
                 reviewer=reviewer,
+                verified_actor_id=verified_actor_id,
                 action=action,
                 reason=reason,
                 created_at=now,
@@ -129,6 +137,7 @@ class ExceptionService:
             audit_log = AuditLog(
                 transaction_id=exception.transaction_id,
                 actor=reviewer,
+                verified_actor_id=verified_actor_id,
                 action=audit_action,
                 previous_state=previous_state,
                 new_state=new_state,

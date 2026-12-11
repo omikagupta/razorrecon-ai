@@ -1,19 +1,24 @@
 ﻿from datetime import datetime
 
+from typing import Annotated
+from uuid import UUID
+
 from fastapi import (
     APIRouter,
+    Body,
     Depends,
+    Header,
     HTTPException,
     Query,
+    Response,
     status,
 )
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from app.ai.investigation.exception_analyzer import (
-    investigate_exception,
-)
-from app.db.session import SessionLocal
+from app.ai.investigation.evidence_package import MAX_EVIDENCE, deterministic_facts, evidence_package
+from app.ai.schemas.grounded import GroundedReport
+from app.api.v1.workspace_access import OPERATIONS_ROLES, legacy_demo_workspace, operate_workspace, read_workspace
 from app.models.reconciliation import (
     AuditLog,
     Evidence,
@@ -27,9 +32,7 @@ from app.services.reconciliation.analytics import (
 from app.services.reconciliation.exception_service import (
     ExceptionService,
 )
-from app.services.reconciliation.intelligence import (
-    analyze_exception,
-)
+from app.services.investigation.grounded import external_enabled, investigate_exception, serialize
 
 
 # =========================================================
@@ -45,14 +48,6 @@ router = APIRouter(
 # =========================================================
 # DATABASE DEPENDENCY
 # =========================================================
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
 
 # =========================================================
 # REQUEST MODELS
@@ -178,8 +173,12 @@ class InvestigationResponse(BaseModel):
         description="Number of evidence records considered.",
     )
     deterministic_analysis: dict
-    ai_analysis: AIInvestigationResponse | None = None
+    ai_analysis: GroundedReport | AIInvestigationResponse | None = None
     fallback_reason: str | None = None
+    investigation_id: str | None = None
+    created_at: datetime | None = None
+    verified_actor_id: UUID | None = None
+    context: dict | None = None
 
 
 # =========================================================
@@ -220,7 +219,8 @@ def list_exceptions(
         le=100,
         description="Number of exceptions per page.",
     ),
-    db: Session = Depends(get_db),
+    q: str | None = Query(default=None, max_length=100, description="Search exception or payment identifiers."),
+    db: Session = Depends(read_workspace),
 ):
     """
     List reconciliation exceptions with filtering and pagination.
@@ -268,6 +268,7 @@ def list_exceptions(
         exception_type=normalized_exception_type,
         limit=page_size,
         offset=offset,
+        search=q.strip() if q else None,
     )
 
     pages = (
@@ -304,7 +305,7 @@ def list_exceptions(
 
 @router.get("/analytics/summary")
 def exception_analytics(
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return exception and financial analytics
@@ -324,7 +325,9 @@ def exception_analytics(
 )
 def get_investigation_history(
     exception_id: str,
-    db: Session = Depends(get_db),
+    response: Response,
+    db: Session = Depends(read_workspace),
+    page: Annotated[int, Query(ge=1, le=1000)] = 1,
 ):
     """
     Return all persisted AI investigation records
@@ -348,33 +351,14 @@ def get_investigation_history(
             },
         )
 
-    investigations = (
-        db.query(Investigation)
-        .filter(
-            Investigation.exception_id == exception_id
-        )
-        .order_by(
-            Investigation.created_at.desc()
-        )
-        .all()
-    )
+    response.headers["Cache-Control"] = "no-store"
+    history = db.query(Investigation).filter(Investigation.exception_id == exception_id)
+    investigations = history.order_by(Investigation.id.desc()).offset((page - 1) * 20).limit(20).all()
 
     return {
         "exception_id": exception_id,
-        "total": len(investigations),
-        "investigations": [
-            {
-                "investigation_id": investigation.investigation_id,
-                "investigation_mode": investigation.investigation_mode,
-                "ai_provider_status": investigation.ai_provider_status,
-                "evidence_count": investigation.evidence_count,
-                "deterministic_analysis": investigation.deterministic_analysis,
-                "ai_analysis": investigation.ai_analysis,
-                "fallback_reason": investigation.fallback_reason,
-                "created_at": investigation.created_at,
-            }
-            for investigation in investigations
-        ],
+        "total": history.count(),
+        "investigations": [serialize(investigation) for investigation in investigations],
     }
 
 
@@ -385,7 +369,7 @@ def get_investigation_history(
 @router.get("/{exception_id}")
 def get_exception(
     exception_id: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return complete investigation information
@@ -411,6 +395,7 @@ def get_exception(
             Evidence.exception_id == exception.exception_id
         )
         .order_by(Evidence.id)
+        .limit(MAX_EVIDENCE)
         .all()
     )
 
@@ -432,10 +417,8 @@ def get_exception(
         .all()
     )
 
-    intelligence = analyze_exception(
-        db=db,
-        exception=exception,
-    )
+    package = evidence_package(db, exception)
+    intelligence = deterministic_facts(package)
 
     return {
         "exception": {
@@ -450,6 +433,13 @@ def get_exception(
             "resolved_at": exception.resolved_at,
         },
         "intelligence": intelligence,
+        "evidence_package": package,
+        "permissions": {
+            "investigate": db.info.get("workspace_role") in OPERATIONS_ROLES,
+            "review": db.info.get("workspace_role") == "reviewer" or db.info.get("workspace_demo", False),
+            "demo": db.info.get("workspace_demo", False),
+            "external_investigation": external_enabled(db) and db.info.get("workspace_role") in OPERATIONS_ROLES,
+        },
         "evidence": [
             {
                 "id": item.id,
@@ -465,6 +455,7 @@ def get_exception(
             {
                 "id": review.id,
                 "reviewer": review.reviewer,
+                "verified_actor_id": review.verified_actor_id,
                 "action": review.action,
                 "reason": review.reason,
                 "created_at": review.created_at,
@@ -476,6 +467,7 @@ def get_exception(
                 "id": log.id,
                 "transaction_id": log.transaction_id,
                 "actor": log.actor,
+                "verified_actor_id": log.verified_actor_id,
                 "action": log.action,
                 "previous_state": log.previous_state,
                 "new_state": log.new_state,
@@ -500,7 +492,10 @@ def get_exception(
 )
 def investigate_exception_endpoint(
     exception_id: str,
-    db: Session = Depends(get_db),
+    response: Response,
+    db: Session = Depends(operate_workspace),
+    allow_external: Annotated[bool, Body(embed=True)] = False,
+    idempotency_key: Annotated[str | None, Header(max_length=64, pattern=r"^[A-Za-z0-9._-]+$")] = None,
 ) -> InvestigationResponse:
     """
     Perform a production-grade investigation of an exception.
@@ -523,52 +518,8 @@ def investigate_exception_endpoint(
             },
         )
 
-    try:
-        result = investigate_exception(
-            db=db,
-            exception=exception,
-        )
-    except RuntimeError as error:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "error": "INVESTIGATION_RUNTIME_ERROR",
-                "message": "The investigation could not be completed.",
-                "exception_id": exception_id,
-                "reason": str(error),
-            },
-        ) from error
-    except Exception as error:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "error": "INVESTIGATION_FAILED",
-                "message": (
-                    "An unexpected error occurred while "
-                    "investigating the exception."
-                ),
-                "exception_id": exception_id,
-                "reason": str(error),
-            },
-        ) from error
-
-    try:
-        validated_response = InvestigationResponse.model_validate(result)
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "error": "INVALID_INVESTIGATION_RESULT",
-                "message": (
-                    "The investigation service returned "
-                    "an invalid structured result."
-                ),
-                "exception_id": exception_id,
-                "reason": str(error),
-            },
-        ) from error
-
-    return validated_response
+    response.headers["Cache-Control"] = "no-store"
+    return investigate_exception(db, exception, allow_external, idempotency_key)
 
 
 # =========================================================
@@ -584,14 +535,19 @@ def investigate_exception_endpoint(
 def review_exception(
     exception_id: str,
     review: HumanReviewRequest,
-    db: Session = Depends(get_db),
+    db: Session = Depends(legacy_demo_workspace),
 ) -> HumanReviewResponse:
     """
-    Perform a production-grade human review.
+    Record a review in the contained synthetic workspace.
     """
     service = ExceptionService(db)
 
-    exception = service.get_exception_by_id(exception_id)
+    exception = (
+        db.query(ExceptionRecord)
+        .filter(ExceptionRecord.exception_id == exception_id)
+        .with_for_update()
+        .first()
+    )
 
     if exception is None:
         raise HTTPException(
@@ -630,7 +586,6 @@ def review_exception(
                 "error": "HUMAN_REVIEW_PERSISTENCE_FAILED",
                 "message": "The human review could not be saved.",
                 "exception_id": exception_id,
-                "reason": str(error),
             },
         ) from error
 

@@ -11,6 +11,7 @@ from app.models.financial import (
 )
 from app.models.reconciliation import Evidence, ExceptionRecord
 from app.services.reconciliation.evidence import generate_evidence
+from app.services.reconciliation.intelligence import analyze_exception
 
 
 def create_exception(db, transaction_id="pay_001"):
@@ -88,6 +89,25 @@ def test_payment_evidence_created(db):
     assert evidence[0].evidence_type == "PAYMENT"
     assert evidence[0].source_table == "payments"
     assert evidence[0].source_record_id == "pay_001"
+
+
+def test_multiple_settlements_remain_separate_and_are_never_compared_as_one(db):
+    payment = create_payment(db)
+    payment.tax_amount = Decimal("2.37")
+    exception = create_exception(db)
+    db.add_all([
+        Settlement(settlement_id=key, payment_id=payment.payment_id, merchant_id=payment.merchant_id,
+                   amount=Decimal(amount), currency=currency, settlement_timestamp=datetime.now(UTC))
+        for key, amount, currency in (("first", "95.00", "INR"), ("second", "2.75", "USD"))
+    ])
+    db.commit()
+    assert generate_evidence(db, exception) == 3
+    db.flush()
+    items = db.query(Evidence).order_by(Evidence.id).all()
+    assert "amount=100.00, currency=INR, tax=2.37" in items[0].description
+    assert "amount=95.00, currency=INR" in items[1].description
+    assert "amount=2.75, currency=USD" in items[2].description
+    assert analyze_exception(db, exception)["classification"] == "SETTLEMENT_COMPARISON_UNAVAILABLE"
 
 
 def test_order_and_settlement_evidence_created(db):

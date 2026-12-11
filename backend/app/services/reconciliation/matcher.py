@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.models.financial import Payment, Settlement
+from app.models.ownership import assert_organization
 from app.services.reconciliation.rules import amounts_match
 
 
@@ -24,6 +25,7 @@ def reconcile_payment(
     All monetary comparisons use Decimal values.
     """
 
+    assert_organization(db, payment)
     settlements = (
         db.query(Settlement)
         .filter(

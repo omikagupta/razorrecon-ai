@@ -1,14 +1,13 @@
 
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.db.session import SessionLocal
+from app.api.v1.workspace_access import read_workspace
+from app.models.financial import Payment
 from app.models.reconciliation import (
     ExceptionRecord,
-    ReconciliationResult,
 )
+from app.services.reconciliation.currency_totals import currency_totals, latest_results
 
 
 router = APIRouter(
@@ -17,28 +16,16 @@ router = APIRouter(
 )
 
 
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
-
 @router.get("/summary")
 def dashboard_summary(
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return the high-level financial reconciliation
     metrics required by the finance dashboard.
     """
 
-    results = (
-        db.query(ReconciliationResult)
-        .all()
-    )
+    results = latest_results(db)
 
     exceptions = (
         db.query(ExceptionRecord)
@@ -64,26 +51,6 @@ def dashboard_summary(
         for result in results
         if result.status == "MISSING_SETTLEMENT"
     )
-
-    total_expected = Decimal("0.00")
-    total_actual = Decimal("0.00")
-    total_difference = Decimal("0.00")
-
-    for result in results:
-        if result.expected_amount is not None:
-            total_expected += Decimal(
-                str(result.expected_amount)
-            )
-
-        if result.actual_amount is not None:
-            total_actual += Decimal(
-                str(result.actual_amount)
-            )
-
-        if result.difference is not None:
-            total_difference += abs(
-                Decimal(str(result.difference))
-            )
 
     open_exceptions = sum(
         1
@@ -128,6 +95,7 @@ def dashboard_summary(
     )
 
     return {
+        "has_payments": db.query(Payment.id).first() is not None,
         "transactions": {
             "total": total_transactions,
             "matched": matched_transactions,
@@ -135,11 +103,7 @@ def dashboard_summary(
             "missing_settlement": missing_settlements,
             "match_rate": round(match_rate, 4),
         },
-        "financials": {
-            "total_expected_amount": f"{total_expected:.2f}",
-            "total_actual_settlement": f"{total_actual:.2f}",
-            "total_difference": f"{total_difference:.2f}",
-        },
+        "financials": currency_totals(results),
         "exceptions": {
             "total": len(exceptions),
             "open": open_exceptions,
@@ -157,7 +121,7 @@ def dashboard_summary(
 
 @router.get("/exception-trends")
 def exception_trends(
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return exception counts grouped by exception type

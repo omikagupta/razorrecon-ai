@@ -1,6 +1,7 @@
 import os
 
 os.environ["APP_ENV"] = "testing"
+os.environ["ENABLE_SYNTHETIC_DEMO_API"] = "true"
 os.environ["DATABASE_URL"] = (
     "postgresql+psycopg2://razorrecon:razorrecon@127.0.0.1:5432/razorrecon"
 )

@@ -7,34 +7,34 @@
 ========================================================= */
 
 :root {
-  --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   font-family: var(--font-body);
 
-  color: #1c1a15;
-  background: #f6f3ea;
+  color: #102b3f;
+  background: #f3f5f2;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
-  --ink: #14171f;
+  --ink: #102b3f;
   --ink-soft: #2b2f3a;
 
-  --bg: #f6f3ea;
-  --surface: #fffdf8;
-  --surface-soft: #f1ede0;
+  --bg: #f3f5f2;
+  --surface: #ffffff;
+  --surface-soft: #eaf0ed;
 
-  --border: #e2dcc9;
-  --border-light: #ece7d8;
+  --border: #d4dedb;
+  --border-light: #e2e9e5;
 
-  --text: #1c1a15;
-  --text-secondary: #5c5748;
-  --text-muted: #8b8371;
+  --text: #102b3f;
+  --text-secondary: #4d6373;
+  --text-muted: #536a77;
 
-  --primary: #a6540b;
-  --primary-dark: #7f3f08;
-  --primary-soft: #f4e3cc;
+  --primary: #176b70;
+  --primary-dark: #13575b;
+  --primary-soft: #d8ece6;
 
   --success: #2f6844;
   --success-soft: #dfe9df;
@@ -148,7 +148,7 @@ h2 {
   font-size: 1.14rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: #f6f3ea;
+  color: #f3f5f2;
 }
 
 .brand span {
@@ -217,13 +217,13 @@ h2 {
 
 .nav-item:hover {
   background: rgba(246, 243, 234, 0.05);
-  color: #f6f3ea;
+  color: #f3f5f2;
 }
 
 .nav-item.active {
   background: rgba(166, 84, 11, 0.16);
   border-left-color: var(--primary);
-  color: #efb479;
+  color: #b7d8cf;
   font-weight: 600;
 }
 
@@ -343,7 +343,7 @@ h2 {
   border-radius: 50%;
 
   background: var(--ink);
-  color: #f6f3ea;
+  color: #f3f5f2;
 
   font-family: var(--font-mono);
   font-size: 0.76rem;
@@ -414,7 +414,7 @@ h2 {
   border-radius: var(--radius-sm);
 
   background: var(--primary);
-  color: #fff8ef;
+  color: #ffffff;
 
   font-size: 0.81rem;
   font-weight: 600;
@@ -456,7 +456,7 @@ h2 {
 .secondary-button:hover:not(:disabled),
 .icon-button:hover:not(:disabled) {
   background: var(--surface-soft);
-  border-color: #c9bfa0;
+  border-color: #819e98;
   color: var(--text);
 }
 

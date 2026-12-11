@@ -6,18 +6,15 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: razorrecon
-      POSTGRES_USER: razorrecon
-      POSTGRES_PASSWORD: razorrecon
-
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U razorrecon -d razorrecon"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -31,11 +28,18 @@ services:
     restart: unless-stopped
 
     environment:
-      DATABASE_URL: postgresql+psycopg2://razorrecon:razorrecon@postgres:5432/razorrecon
-      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
+      APP_ENV: ${APP_ENV:-development}
+      ENABLE_SYNTHETIC_DEMO_API: ${ENABLE_SYNTHETIC_DEMO_API:-false}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      ACCOUNT_ORIGIN: ${ACCOUNT_ORIGIN:-http://localhost:5173}
+      ACCOUNT_SMTP_HOST: ${ACCOUNT_SMTP_HOST:-}
+      ACCOUNT_SMTP_PORT: ${ACCOUNT_SMTP_PORT:-465}
+      ACCOUNT_SMTP_FROM: ${ACCOUNT_SMTP_FROM:-}
+      ACCOUNT_SMTP_USER: ${ACCOUNT_SMTP_USER:-}
+      ACCOUNT_SMTP_PASSWORD: ${ACCOUNT_SMTP_PASSWORD:-}
 
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
     depends_on:
       postgres:
@@ -50,7 +54,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
 
     depends_on:
       backend:

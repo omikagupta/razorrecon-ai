@@ -24,6 +24,8 @@ from app.services.reconciliation.run_manager import (
 def persist_reconciliation_results(
     db: Session,
     results: list[dict],
+    *,
+    run_id: str | None = None,
 ) -> ReconciliationRun:
     """
     Persist reconciliation results within a managed
@@ -59,6 +61,10 @@ def persist_reconciliation_results(
             "Cannot persist an empty reconciliation result set."
         )
 
+    organization_id = db.info.get("organization_id")
+    if organization_id is not None and any(row.get("organization_id") != organization_id for row in results):
+        raise ValueError("Reconciliation results must originate in the active organization.")
+
     transaction_ids = [
         result.get("payment_id")
         for result in results
@@ -84,6 +90,7 @@ def persist_reconciliation_results(
     run = create_reconciliation_run(
         db=db,
         total_records=len(results),
+        run_id=run_id,
     )
 
     run = mark_run_running(
@@ -95,8 +102,9 @@ def persist_reconciliation_results(
     #
     # This is intentional. If financial processing fails,
     # the run record survives and can be transitioned to FAILED.
-    db.commit()
-    db.refresh(run)
+    if run_id is None:
+        db.commit()
+        db.refresh(run)
 
     matched_count = 0
     exception_count = 0
@@ -117,7 +125,9 @@ def persist_reconciliation_results(
             # Calculate financial difference
             # -------------------------------------------------
 
-            if actual_amount is None:
+            if result_status in {"CURRENCY_MISMATCH", "DUPLICATE_SETTLEMENT"}:
+                difference = None
+            elif actual_amount is None:
                 # A missing settlement represents zero actual
                 # settlement and therefore the full expected
                 # amount is financial exposure.
@@ -145,6 +155,8 @@ def persist_reconciliation_results(
                 status=result_status,
                 expected_amount=expected_amount,
                 actual_amount=actual_amount,
+                expected_currency=result.get("payment_currency"),
+                actual_currency=result.get("settlement_currency"),
                 difference=difference,
                 match_method=match_method,
                 match_confidence=confidence,
@@ -184,6 +196,7 @@ def persist_reconciliation_results(
                 exception_count += 1
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
@@ -232,6 +245,7 @@ def persist_reconciliation_results(
                 exception_count += 1
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
@@ -272,10 +286,10 @@ def persist_reconciliation_results(
                 )
 
             # -------------------------------------------------
-            # CURRENCY MISMATCH
+            # CURRENCY MISMATCH OR AMBIGUOUS SETTLEMENT
             # -------------------------------------------------
 
-            elif result_status == "CURRENCY_MISMATCH":
+            elif result_status in {"CURRENCY_MISMATCH", "DUPLICATE_SETTLEMENT"}:
                 exception_count += 1
 
                 payment_currency = result.get(
@@ -284,22 +298,23 @@ def persist_reconciliation_results(
                 settlement_currency = result.get(
                     "settlement_currency"
                 )
+                reason = (
+                    "Multiple settlement candidates require review."
+                    if result_status == "DUPLICATE_SETTLEMENT"
+                    else f"Payment currency {payment_currency} does not match settlement currency {settlement_currency}."
+                )
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
                     transaction_id=transaction_id,
-                    exception_type="CURRENCY_MISMATCH",
+                    exception_type=result_status,
                     severity="HIGH",
                     status="OPEN",
                     confidence=confidence,
-                    description=(
-                        f"Payment currency "
-                        f"{payment_currency} does not match "
-                        f"settlement currency "
-                        f"{settlement_currency}."
-                    ),
+                    description=reason,
                     created_at=datetime.now(UTC),
                 )
 
@@ -318,10 +333,7 @@ def persist_reconciliation_results(
                         action="EXCEPTION_CREATED",
                         previous_state=None,
                         new_state="OPEN",
-                        reason=(
-                            "Payment currency differs from "
-                            "settlement currency."
-                        ),
+                        reason=reason,
                         confidence=confidence,
                         created_at=datetime.now(UTC),
                     )
@@ -367,6 +379,8 @@ def persist_reconciliation_results(
         # -----------------------------------------------------
 
         db.rollback()
+        if run_id is not None:
+            raise
 
         # -----------------------------------------------------
         # 7. Reload persisted RUNNING run

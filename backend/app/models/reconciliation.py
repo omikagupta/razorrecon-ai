@@ -1,19 +1,23 @@
 from datetime import datetime,UTC
 from decimal import Decimal
+from uuid import UUID
 
-from sqlalchemy import DateTime, JSON, Numeric, String, Text
+from sqlalchemy import DateTime, JSON, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
+from sqlalchemy import UniqueConstraint
+
 from app.db.base import Base
+from app.models.ownership import OrganizationOwned
 
 
-class ReconciliationRun(Base):
+class ReconciliationRun(OrganizationOwned, Base):
     __tablename__ = "reconciliation_runs"
+    __table_args__ = (UniqueConstraint("organization_id", "run_id", name="uq_reconciliation_runs_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[str] = mapped_column(
         String(100),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -35,8 +39,12 @@ class ReconciliationRun(Base):
     )
 
 
-class ReconciliationResult(Base):
+class ReconciliationResult(OrganizationOwned, Base):
     __tablename__ = "reconciliation_results"
+    __table_args__ = (UniqueConstraint("organization_id", "run_id", "transaction_id", name="uq_results_organization_run_payment"),)
+
+    expected_currency: Mapped[str | None] = mapped_column(String(3))
+    actual_currency: Mapped[str | None] = mapped_column(String(3))
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
@@ -89,14 +97,15 @@ class ReconciliationResult(Base):
     )
 
 
-class ExceptionRecord(Base):
+class ExceptionRecord(OrganizationOwned, Base):
     __tablename__ = "exceptions"
+    __table_args__ = (UniqueConstraint("organization_id", "exception_id", name="uq_exceptions_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    source_run_id: Mapped[str | None] = mapped_column(String(100))
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -145,10 +154,11 @@ class ExceptionRecord(Base):
     )
 
 
-class Evidence(Base):
+class Evidence(OrganizationOwned, Base):
     __tablename__ = "evidence"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
@@ -181,7 +191,7 @@ class Evidence(Base):
        default=lambda: datetime.now(UTC),
         nullable=False,
     )
-class Investigation(Base):
+class Investigation(OrganizationOwned, Base):
     """
     Persisted record of an AI-assisted exception investigation.
 
@@ -190,12 +200,15 @@ class Investigation(Base):
     """
 
     __tablename__ = "investigations"
+    __table_args__ = (UniqueConstraint("organization_id", "investigation_id", name="uq_investigations_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
+    dedupe_key: Mapped[str | None] = mapped_column(String(64))
 
     investigation_id: Mapped[str] = mapped_column(
         String(100),
-        unique=True,
         nullable=False,
         index=True,
     )
@@ -242,10 +255,11 @@ class Investigation(Base):
         nullable=False,
     )
 
-class HumanReview(Base):
+class HumanReview(OrganizationOwned, Base):
     __tablename__ = "human_reviews"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
@@ -275,10 +289,11 @@ class HumanReview(Base):
     )
 
 
-class AuditLog(Base):
+class AuditLog(OrganizationOwned, Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
 
     transaction_id: Mapped[str] = mapped_column(
         String(100),

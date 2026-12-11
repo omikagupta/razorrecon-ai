@@ -1,783 +1,104 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-
-import {
-  useNavigate,
-  useSearchParams,
-} from "react-router-dom";
-
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Alert, Badge, Button, Card, Input, Loading, Table } from "../components/ui.jsx";
 import { getExceptions } from "../services/api.js";
 
-function Exceptions() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] =
-    useState("ALL");
-  const [severityFilter, setSeverityFilter] =
-    useState("ALL");
-  const [typeFilter, setTypeFilter] =
-    useState("ALL");
-
-  const [currentPage, setCurrentPage] =
-    useState(1);
-
-  const [pageSize, setPageSize] =
-    useState(10);
-
-  useEffect(() => {
-    const requestedStatus = searchParams
-      .get("status")
-      ?.trim()
-      .toUpperCase();
-
-    if (["OPEN", "RESOLVED", "ESCALATED"].includes(requestedStatus)) {
-      setStatusFilter(requestedStatus);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
-    async function loadExceptions() {
-      try {
-        setError(null);
-
-        /*
-         * Fetch enough records for frontend
-         * filtering and pagination.
-         */
-        const result = await getExceptions({
-          page: 1,
-          pageSize: 100,
-        });
-
-        setData(result);
-      } catch (err) {
-        setError(
-          err?.message ||
-            "Failed to load exceptions."
-        );
-      }
-    }
-
-    loadExceptions();
-  }, []);
-
-  /*
-   * Backend response:
-   *
-   * {
-   *   total,
-   *   page,
-   *   page_size,
-   *   pages,
-   *   exceptions: [...]
-   * }
-   */
-
-  const exceptions = Array.isArray(
-    data?.exceptions
-  )
-    ? data.exceptions
-    : [];
-
-  /*
-   * Available exception types
-   */
-
-  const exceptionTypes = useMemo(() => {
-    return [
-      ...new Set(
-        exceptions
-          .map(
-            (exception) =>
-              exception?.exception_type
-          )
-          .filter(Boolean)
-      ),
-    ].sort();
-  }, [exceptions]);
-
-  /*
-   * Filtering + Search
-   */
-
-  const filteredExceptions = useMemo(() => {
-    const normalizedSearch =
-      search.trim().toLowerCase();
-
-    return exceptions.filter((exception) => {
-      const exceptionId = String(
-        exception?.exception_id || ""
-      ).toLowerCase();
-
-      const transactionId = String(
-        exception?.transaction_id || ""
-      ).toLowerCase();
-
-      const exceptionType = String(
-        exception?.exception_type || ""
-      );
-
-      const status = String(
-        exception?.status || ""
-      );
-
-      const severity = String(
-        exception?.severity || ""
-      );
-
-      const matchesSearch =
-        !normalizedSearch ||
-        exceptionId.includes(
-          normalizedSearch
-        ) ||
-        transactionId.includes(
-          normalizedSearch
-        );
-
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        status === statusFilter;
-
-      const matchesSeverity =
-        severityFilter === "ALL" ||
-        severity === severityFilter;
-
-      const matchesType =
-        typeFilter === "ALL" ||
-        exceptionType === typeFilter;
-
-      return (
-        matchesSearch &&
-        matchesStatus &&
-        matchesSeverity &&
-        matchesType
-      );
-    });
-  }, [
-    exceptions,
-    search,
-    statusFilter,
-    severityFilter,
-    typeFilter,
-  ]);
-
-  /*
-   * Summary
-   */
-
-  const summary = useMemo(() => {
-    return {
-      total: exceptions.length,
-
-      open: exceptions.filter(
-        (exception) =>
-          exception?.status === "OPEN"
-      ).length,
-
-      resolved: exceptions.filter(
-        (exception) =>
-          exception?.status === "RESOLVED"
-      ).length,
-
-      escalated: exceptions.filter(
-        (exception) =>
-          exception?.status === "ESCALATED"
-      ).length,
-
-      highRisk: exceptions.filter(
-        (exception) =>
-          exception?.severity === "HIGH" ||
-          exception?.severity === "CRITICAL"
-      ).length,
-    };
-  }, [exceptions]);
-
-  /*
-   * Pagination
-   */
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(
-      filteredExceptions.length / pageSize
-    )
-  );
-
-  const safeCurrentPage = Math.min(
-    currentPage,
-    totalPages
-  );
-
-  const startIndex =
-    (safeCurrentPage - 1) *
-    pageSize;
-
-  const endIndex =
-    startIndex + pageSize;
-
-  const paginatedExceptions =
-    filteredExceptions.slice(
-      startIndex,
-      endIndex
-    );
-
-  /*
-   * Reset page when filters change.
-   */
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [
-    search,
-    statusFilter,
-    severityFilter,
-    typeFilter,
-    pageSize,
-  ]);
-
-  /*
-   * Clear filters
-   */
-
-  function clearFilters() {
-    setSearch("");
-    setStatusFilter("ALL");
-    setSeverityFilter("ALL");
-    setTypeFilter("ALL");
-    setCurrentPage(1);
-  }
-
-  /*
-   * Open exception details
-   */
-
-  function openException(exceptionId) {
-    if (!exceptionId) {
-      return;
-    }
-
-    navigate(
-      `/exceptions/${exceptionId}`
-    );
-  }
-
-  /*
-   * Date formatting
-   */
-
-  function formatDate(value) {
-    if (!value) {
-      return "—";
-    }
-
-    const date = new Date(value);
-
-    if (
-      Number.isNaN(date.getTime())
-    ) {
-      return value;
-    }
-
-    return date.toLocaleString(
-      "en-IN",
-      {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }
-    );
-  }
-
-  /*
-   * Confidence formatting
-   */
-
-  function formatConfidence(value) {
-    if (
-      value === null ||
-      value === undefined ||
-      value === ""
-    ) {
-      return "—";
-    }
-
-    const numericValue = Number(value);
-
-    if (
-      Number.isNaN(numericValue)
-    ) {
-      return value;
-    }
-
-    const percentage =
-      numericValue <= 1
-        ? numericValue * 100
-        : numericValue;
-
-    return `${percentage.toFixed(
-      1
-    )}%`;
-  }
-
-  /*
-   * Error state
-   */
-
-  if (error) {
-    return (
-      <div className="placeholder-card">
-        <h2>
-          Unable to load exceptions
-        </h2>
-
-        <p>{error}</p>
-      </div>
-    );
-  }
-
-  /*
-   * Loading state
-   */
-
-  if (!data) {
-    return (
-      <div className="placeholder-card">
-        Loading exceptions...
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      {/* Page Header */}
-
-      <div className="page-header">
-        <div>
-          <h1>Exceptions</h1>
-
-          <p>
-            Review financial reconciliation
-            exceptions requiring
-            investigation.
-          </p>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-
-      <div className="summary-grid">
-        <div className="summary-card">
-          <span>
-            Total Exceptions
-          </span>
-
-          <strong>
-            {summary.total}
-          </strong>
-        </div>
-
-        <div className="summary-card">
-          <span>Open</span>
-
-          <strong>
-            {summary.open}
-          </strong>
-        </div>
-
-        <div className="summary-card">
-          <span>Resolved</span>
-
-          <strong>
-            {summary.resolved}
-          </strong>
-        </div>
-
-        <div className="summary-card">
-          <span>High Risk</span>
-
-          <strong>
-            {summary.highRisk}
-          </strong>
-        </div>
-      </div>
-
-      {/* Filters */}
-
-      <div className="filters-card">
-        {/* Search */}
-
-        <div className="filter-group search-group">
-          <label>Search</label>
-
-          <input
-            type="text"
-            placeholder="Exception ID or Transaction ID"
-            value={search}
-            onChange={(event) =>
-              setSearch(
-                event.target.value
-              )
-            }
-          />
-        </div>
-
-        {/* Status */}
-
-        <div className="filter-group">
-          <label>Status</label>
-
-          <select
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(
-                event.target.value
-              )
-            }
-          >
-            <option value="ALL">
-              All
-            </option>
-
-            <option value="OPEN">
-              Open
-            </option>
-
-            <option value="RESOLVED">
-              Resolved
-            </option>
-
-            <option value="ESCALATED">
-              Escalated
-            </option>
-          </select>
-        </div>
-
-        {/* Severity */}
-
-        <div className="filter-group">
-          <label>Severity</label>
-
-          <select
-            value={severityFilter}
-            onChange={(event) =>
-              setSeverityFilter(
-                event.target.value
-              )
-            }
-          >
-            <option value="ALL">
-              All
-            </option>
-
-            <option value="CRITICAL">
-              Critical
-            </option>
-
-            <option value="HIGH">
-              High
-            </option>
-
-            <option value="MEDIUM">
-              Medium
-            </option>
-
-            <option value="LOW">
-              Low
-            </option>
-          </select>
-        </div>
-
-        {/* Exception Type */}
-
-        <div className="filter-group">
-          <label>
-            Exception Type
-          </label>
-
-          <select
-            value={typeFilter}
-            onChange={(event) =>
-              setTypeFilter(
-                event.target.value
-              )
-            }
-          >
-            <option value="ALL">
-              All
-            </option>
-
-            {exceptionTypes.map(
-              (type) => (
-                <option
-                  key={type}
-                  value={type}
-                >
-                  {type}
-                </option>
-              )
-            )}
-          </select>
-        </div>
-
-        {/* Clear */}
-
-        <div className="filter-group filter-action">
-          <label>&nbsp;</label>
-
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={
-              clearFilters
-            }
-          >
-            Clear Filters
-          </button>
-        </div>
-      </div>
-
-      {/* Results */}
-
-      <div className="table-card">
-        <div className="table-header">
-          <div>
-            <h2>
-              Exception Records
-            </h2>
-
-            <span>
-              {filteredExceptions.length ===
-              0
-                ? "No matching exceptions"
-                : `Showing ${
-                    startIndex + 1
-                  }–${Math.min(
-                    endIndex,
-                    filteredExceptions.length
-                  )} of ${
-                    filteredExceptions.length
-                  }`}
-            </span>
-          </div>
-
-          {/* Page size */}
-
-          <div className="page-size-control">
-            <label>Rows</label>
-
-            <select
-              value={pageSize}
-              onChange={(event) =>
-                setPageSize(
-                  Number(
-                    event.target.value
-                  )
-                )
-              }
-            >
-              <option value={10}>
-                10
-              </option>
-
-              <option value={25}>
-                25
-              </option>
-
-              <option value={50}>
-                50
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>
-                  Exception ID
-                </th>
-
-                <th>
-                  Transaction
-                </th>
-
-                <th>Type</th>
-
-                <th>
-                  Severity
-                </th>
-
-                <th>Status</th>
-
-                <th>
-                  Confidence
-                </th>
-
-                <th>Created</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {paginatedExceptions.length ===
-              0 ? (
-                <tr>
-                  <td
-                    colSpan="7"
-                    className="empty-table-cell"
-                  >
-                    <div className="empty-state">
-                      <strong>
-                        No exceptions
-                        found
-                      </strong>
-
-                      <p>
-                        Try changing
-                        your filters
-                        or search
-                        criteria.
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedExceptions.map(
-                  (exception) => (
-                    <tr
-                      key={
-                        exception?.exception_id ||
-                        `${exception?.transaction_id}-${exception?.created_at}`
-                      }
-                      className="clickable-row"
-                      onClick={() =>
-                        openException(
-                          exception?.exception_id
-                        )
-                      }
-                      title="Open exception details"
-                    >
-                      <td>
-                        <strong>
-                          {exception?.exception_id ||
-                            "—"}
-                        </strong>
-                      </td>
-
-                      <td>
-                        {exception?.transaction_id ||
-                          "—"}
-                      </td>
-
-                      <td>
-                        {exception?.exception_type ||
-                          "—"}
-                      </td>
-
-                      <td>
-                        <span
-                          className={`badge severity-${String(
-                            exception?.severity ||
-                              ""
-                          ).toLowerCase()}`}
-                        >
-                          {exception?.severity ||
-                            "UNKNOWN"}
-                        </span>
-                      </td>
-
-                      <td>
-                        <span
-                          className={`badge status-${String(
-                            exception?.status ||
-                              ""
-                          ).toLowerCase()}`}
-                        >
-                          {exception?.status ||
-                            "UNKNOWN"}
-                        </span>
-                      </td>
-
-                      <td>
-                        {formatConfidence(
-                          exception?.confidence
-                        )}
-                      </td>
-
-                      <td>
-                        {formatDate(
-                          exception?.created_at
-                        )}
-                      </td>
-                    </tr>
-                  )
-                )
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-
-        {filteredExceptions.length >
-          0 && (
-          <div className="pagination">
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={
-                safeCurrentPage === 1
-              }
-              onClick={() =>
-                setCurrentPage(
-                  (page) =>
-                    Math.max(
-                      1,
-                      page - 1
-                    )
-                )
-              }
-            >
-              ← Previous
-            </button>
-
-            <span>
-              Page{" "}
-              {safeCurrentPage} of{" "}
-              {totalPages}
-            </span>
-
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={
-                safeCurrentPage ===
-                totalPages
-              }
-              onClick={() =>
-                setCurrentPage(
-                  (page) =>
-                    Math.min(
-                      totalPages,
-                      page + 1
-                    )
-                )
-              }
-            >
-              Next →
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+const statuses = ["OPEN", "RESOLVED", "ESCALATED"];
+const severities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+const types = ["AMOUNT_MISMATCH", "MISSING_SETTLEMENT", "DUPLICATE_SETTLEMENT", "CURRENCY_MISMATCH"];
+const readable = value => value?.replaceAll("_", " ").toLowerCase().replace(/^./, letter => letter.toUpperCase()) ?? "—";
+
+function Filter({ label, value, options, onChange }) {
+  return <label className="ml-input">{label}
+    <select value={value} onChange={event => onChange(event.target.value)}>
+      <option value="">All</option>
+      {options.map(option => <option value={option} key={option}>{readable(option)}</option>)}
+    </select>
+  </label>;
 }
 
-export default Exceptions;
+export default function Exceptions() {
+  const [params, setParams] = useSearchParams();
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const status = statuses.includes(params.get("status")) ? params.get("status") : "";
+  const severity = severities.includes(params.get("severity")) ? params.get("severity") : "";
+  const exceptionType = types.includes(params.get("exception_type")) ? params.get("exception_type") : "";
+  const search = (params.get("q") ?? "").slice(0, 100);
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const requestedSize = Number(params.get("page_size"));
+  const pageSize = [10, 20, 25, 50].includes(requestedSize) ? requestedSize : 20;
+  const key = JSON.stringify([page, pageSize, status, severity, exceptionType, search, attempt]);
+
+  useEffect(() => {
+    let active = true;
+    getExceptions({ page, pageSize, status, severity, exceptionType, search }).then(
+      data => { if (active) setResult({ key, data }); },
+      error => { if (active) setResult({ key, error }); },
+    );
+    return () => { active = false; };
+  }, [key, page, pageSize, status, severity, exceptionType, search]);
+
+  function filter(name, value) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next);
+  }
+
+  function move(number) {
+    const next = new URLSearchParams(params);
+    if (number > 1) next.set("page", String(number));
+    else next.delete("page");
+    setParams(next);
+  }
+
+  const settled = result?.key === key ? result : null;
+  const rows = settled?.data?.exceptions ?? [];
+
+  return <div className="ml-record-page">
+    <header className="page-header"><div><h1>Exceptions</h1><p>Filter reconciliation exceptions and open the source evidence for review.</p></div></header>
+    <Card>
+      <form key={search} className="ml-record-filters" onSubmit={event => {
+        event.preventDefault();
+        filter("q", String(new FormData(event.currentTarget).get("q")).trim());
+      }}>
+        <Input label="Search payment or exception ID" name="q" type="search" defaultValue={search} maxLength={100} />
+        <Button type="submit">Search</Button>
+      </form>
+      <div className="ml-record-filters">
+        <Filter label="Status" value={status} options={statuses} onChange={value => filter("status", value)} />
+        <Filter label="Severity" value={severity} options={severities} onChange={value => filter("severity", value)} />
+        <Filter label="Exception type" value={exceptionType} options={types} onChange={value => filter("exception_type", value)} />
+        {(status || severity || exceptionType || search) && <Button variant="secondary" onClick={() => setParams({})}>Clear filters</Button>}
+      </div>
+    </Card>
+    {!settled ? <Loading label="Loading exceptions…" />
+      : settled.error ? <Alert title="Unable to load exceptions"><p>{settled.error.message}</p>
+        <Button onClick={() => setAttempt(value => value + 1)}>Retry</Button></Alert>
+        : <Card><div className="ml-section-head"><h2>Exception queue</h2><p role="status">{settled.data.total} matching exception{settled.data.total === 1 ? "" : "s"}</p></div>
+          {!rows.length ? <p>No exceptions match this page and filters.</p>
+            : <Table caption="Exception queue" headings={["Exception", "Payment", "Type", "Severity", "Status", "Created"]}>
+              {rows.map(item => <tr key={item.exception_id}>
+                <th scope="row"><Link className="ml-record-link" to={"/app/exceptions/" + encodeURIComponent(item.exception_id)}>{item.exception_id}</Link></th>
+                <td><code>{item.transaction_id}</code></td><td>{readable(item.exception_type)}</td>
+                <td><Badge tone={["HIGH", "CRITICAL"].includes(item.severity) ? "warn" : "neutral"}>{readable(item.severity)}</Badge></td>
+                <td><Badge tone={item.status === "RESOLVED" ? "sea" : "neutral"}>{readable(item.status)}</Badge></td>
+                <td>{item.created_at ? new Date(item.created_at).toLocaleDateString("en-IN") : "—"}</td>
+              </tr>)}
+            </Table>}
+          <div className="ml-actions ml-review-actions">
+            <Button variant="secondary" onClick={() => move(page - 1)} disabled={page <= 1}>Previous</Button>
+            <span>Page {page} of {Math.max(1, settled.data.pages)}</span>
+            <Button variant="secondary" onClick={() => move(page + 1)} disabled={page >= settled.data.pages}>Next</Button>
+            <label className="ml-input">Rows per page
+              <select value={pageSize} onChange={event => filter("page_size", event.target.value === "20" ? "" : event.target.value)}>
+                {[10, 20, 25, 50].map(size => <option value={size} key={size}>{size}</option>)}
+              </select>
+            </label>
+          </div>
+        </Card>}
+  </div>;
+}

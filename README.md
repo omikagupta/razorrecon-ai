@@ -1,5 +1,12 @@
 # RazorRecon AI
 
+**Maritime Ledger** is the multi-page product website and workspace for
+RazorRecon AI. Start at `/` for the product, security and documentation pages.
+Sign in to `/app` for reconciliation runs, exceptions, evidence and review.
+See the [website route and design guide](docs/maritime-ledger.md), and use the
+[private deployment guide](docs/production-deployment.md) for isolated HTTPS
+verification. Public release remains on hold.
+
 ### AI Finance Controller for Merchant Payment Reconciliation
 
 RazorRecon AI is an AI-assisted financial reconciliation platform designed to help finance and operations teams identify, investigate, and resolve discrepancies between merchant payment records and settlement records.
@@ -784,6 +791,17 @@ http://localhost:8000/docs
 
 Docker Compose is the recommended way to run the complete stack.
 
+Copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD` to a generated local
+password and set `DATABASE_URL` to the matching SQLAlchemy URL, using `postgres`
+as the host. URL-encode any reserved characters in the password. For a local
+synthetic workspace, set `ENABLE_SYNTHETIC_DEMO_API=true`.
+
+Compose binds the UI and API to IPv4 loopback and keeps PostgreSQL on the
+Compose network. PostgreSQL only applies initialization credentials to a new
+data directory. For an existing volume, rotate the database role password and
+update the connection configuration together. Preserve the volume and verify
+access after rotation.
+
 Build the services:
 
 ```bash
@@ -851,9 +869,7 @@ APP_ENV=development
 
 DATABASE_URL=postgresql+psycopg2://razorrecon:change-me@postgres:5432/razorrecon
 
-LLM_PROVIDER=gemini
-LLM_MODEL=gemini-3.6-flash
-GEMINI_API_KEY=your-gemini-api-key
+LLM_PROVIDER=none
 
 LOG_LEVEL=INFO
 
@@ -865,6 +881,10 @@ POSTGRES_PASSWORD=change-me
 ```
 
 Secrets must be supplied through environment configuration.
+
+For deterministic exception investigation, versioned evidence, the
+synthetic benchmark and the optional provider boundary, see the
+[investigation architecture guide](docs/investigation-architecture.md).
 
 Never commit:
 
@@ -883,13 +903,15 @@ Only `.env.example` should be committed.
 
 RazorRecon AI uses pytest for automated testing.
 
-The current full test suite has been verified with:
+The full suite was verified in a disposable PostgreSQL 16 environment:
 
 ```text
-185 passed
+193 passed
 ```
 
-Run the complete suite:
+The API integration tests expect a migrated and seeded test database. See the
+[staged release assessment](docs/staged-release.md) for the verification
+commands and baseline comparison. Run the complete suite:
 
 ```bash
 python -m pytest
@@ -956,6 +978,12 @@ Other reliability mechanisms include:
 
 RazorRecon AI follows production-minded security principles appropriate for an engineering prototype.
 
+The workspace API requires an authenticated session and an authorized
+organization in production. The explicit development opt-in provides a
+local synthetic workspace, where demo reviews retain an unverified
+attribution label. See [workspace isolation](docs/workspace-isolation.md)
+and the [release assessment](docs/release-readiness.md).
+
 ## Secrets
 
 Secrets are supplied through environment variables.
@@ -1012,7 +1040,8 @@ Confirms that the application process is alive.
 GET /api/v1/health/ready
 ```
 
-Confirms that the application can reach the database.
+Returns HTTP `200` when the database responds and `503` when the database
+probe fails. Use `/health/live` for a process-only check.
 
 ## Request Logging
 
@@ -1088,7 +1117,7 @@ Current limitations include:
 * no live banking integration is claimed
 * AI functionality depends on provider configuration
 * the current deployment model is Docker Compose
-* authentication and authorization require further expansion for production financial use
+* public release still requires external email, ingress and backup operational verification
 * large-scale distributed processing has not been presented as production-benchmarked
 * advanced enterprise observability is not yet implemented
 
@@ -1148,6 +1177,17 @@ Potential future integrations include:
 * accounting platforms
 
 ## Deployment
+
+For a hard ₹0/month hosting budget, see the
+[full-stack free-tier profile and launch gates](docs/zero-cost-deployment.md).
+
+Phase 5A prepares an isolated operational rehearsal. See the
+[deployment architecture decision](docs/operational-architecture.md),
+[operations guide](docs/production-deployment.md),
+[backup and recovery runbook](docs/backup-recovery.md), and
+[Vercel owner checklist](docs/vercel-owner-verification.md).
+Public production and merge are gated separately in the
+[release scorecard](docs/release-readiness.md).
 
 A future production architecture could use Kubernetes and managed infrastructure.
 
@@ -1217,7 +1257,7 @@ This demonstrates the complete financial investigation lifecycle rather than onl
 * [x] Docker Compose
 * [x] Full-stack Docker verification
 * [x] Automated testing
-* [x] 185 passing tests
+* [x] 193 passing backend tests against the seeded verification environment
 * [x] Git repository cleanup
 
 ## Current Phase
@@ -1244,3 +1284,19 @@ Next deliverables:
 This project is intended as an educational and internship portfolio project.
 
 All financial data used by the project is synthetic.
+## Self-service financial workspace
+
+After verifying your account, open **Imports** to download CSV templates,
+preview row validation and confirm records in your organization. The
+**Transactions** explorer links imported payments to settlements, fees,
+refunds, adjustments, reconciliation runs and exception evidence. The empty
+workspace also offers an explicitly labelled synthetic evaluation dataset.
+See the [financial import formats and permission matrix](docs/financial-imports.md).
+
+Open **Reports** for exact-currency reconciliation summaries and run
+comparisons. Eligible roles can download bounded CSVs and inspect their
+recorded activity in **Audit**. See the [reporting and audit guide](docs/reporting.md).
+
+Open **Team** and **Settings** to manage a verified organization. Accounts
+with more than one membership can switch from the workspace sidebar.
+See the [team and invitation guide](docs/team-and-invitations.md).

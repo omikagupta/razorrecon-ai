@@ -1,19 +1,18 @@
 
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
-from app.db.session import SessionLocal
-from app.services.reconciliation.engine import (
-    run_payment_settlement_reconciliation,
-)
-from app.services.reconciliation.persistence import (
-    persist_reconciliation_results,
-)
+from app.api.v1.workspace_access import operate_workspace, read_workspace
+from app.services.reconciliation.execution import run_once
 from app.services.reconciliation.run_manager import (
     get_reconciliation_run_details,
     list_reconciliation_runs,
 )
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/reconciliation-runs",
@@ -25,22 +24,16 @@ router = APIRouter(
 # DATABASE DEPENDENCY
 # =========================================================
 
-def get_db():
-    db = SessionLocal()
-
-    try:
-        yield db
-    finally:
-        db.close()
-
-
 # =========================================================
 # RUN RECONCILIATION
 # =========================================================
 
 @router.post("")
 def run_reconciliation(
-    db: Session = Depends(get_db),
+    db: Session = Depends(operate_workspace),
+    idempotency_key: Annotated[str | None, Header(
+        max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    )] = None,
 ):
     """
     Execute payment-settlement reconciliation.
@@ -56,16 +49,7 @@ def run_reconciliation(
     """
 
     try:
-        # Run reconciliation engine
-        results = run_payment_settlement_reconciliation(
-            db=db,
-        )
-
-        # Persist complete reconciliation run
-        run = persist_reconciliation_results(
-            db=db,
-            results=results,
-        )
+        run = run_once(db, idempotency_key)
 
         return {
             "message": "Reconciliation completed successfully.",
@@ -90,13 +74,14 @@ def run_reconciliation(
         )
 
     except Exception as exc:
+        logger.error("reconciliation_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail={
                 "error": "RECONCILIATION_FAILED",
-                "message": str(exc),
+                "message": "Reconciliation could not be completed.",
             },
-        )
+        ) from exc
 
 
 # =========================================================
@@ -105,7 +90,7 @@ def run_reconciliation(
 
 @router.get("")
 def get_reconciliation_runs(
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return reconciliation run history.
@@ -137,7 +122,7 @@ def get_reconciliation_runs(
 @router.get("/{run_id}")
 def get_reconciliation_run_details_endpoint(
     run_id: str,
-    db: Session = Depends(get_db),
+    db: Session = Depends(read_workspace),
 ):
     """
     Return detailed information for a reconciliation run.

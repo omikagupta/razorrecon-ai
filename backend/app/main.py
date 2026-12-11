@@ -1,22 +1,31 @@
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import text
+from app.api.v1.accounts import router as accounts_router
+from app.api.v1.financial_workspace import router as financial_workspace_router
+from app.api.v1.reports import router as reports_router
+from app.api.v1.organizations import router as organizations_router
 
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.exceptions import router as exceptions_router
 from app.api.v1.reconciliation_runs import (
     router as reconciliation_runs_router,
 )
+from app.api.v1.workspace_reviews import router as workspace_reviews_router
 from app.core.config import settings
 from app.core.error_handlers import (
     http_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
-from app.core.request_logging import RequestLoggingMiddleware
-from app.db.session import engine
+from app.core.request_logging import RequestLoggingMiddleware, get_metrics
+from app.core.logging import configure_logging
+from app.db.session import WorkspaceSessionLocal, engine
+
+configure_logging()
 
 
 # =========================================================
@@ -95,11 +104,19 @@ def api_root():
 # Do NOT add prefix= here.
 # =========================================================
 
-app.include_router(dashboard_router)
+for router in (dashboard_router, exceptions_router, reconciliation_runs_router):
+    app.include_router(router)
 
-app.include_router(exceptions_router)
+app.include_router(accounts_router)
+app.include_router(workspace_reviews_router)
+app.include_router(financial_workspace_router)
+app.include_router(reports_router)
+app.include_router(organizations_router)
 
-app.include_router(reconciliation_runs_router)
+
+@app.get("/internal/metrics", include_in_schema=False, response_class=PlainTextResponse)
+def metrics():
+    return get_metrics()
 
 
 # =========================================================
@@ -159,16 +176,23 @@ def liveness_check():
     "/api/v1/health/ready",
     tags=["Health"],
 )
-def readiness_check():
+def readiness_check(response: Response):
     """
     Readiness check.
 
-    The application is ready only when the database
-    connection is available.
+    Check database connectivity and the schema visible to the runtime roles.
     """
     try:
         with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+            if settings.app_env == "production":
+                connection.execute(text("SELECT 1 FROM public.account_sessions LIMIT 0"))
+            else:
+                connection.execute(text("SELECT 1"))
+        if settings.workspace_database_url:
+            with WorkspaceSessionLocal.begin() as db:
+                db.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+                if settings.app_env == "production":
+                    db.execute(text("SELECT source_run_id FROM public.exceptions LIMIT 0"))
 
         return {
             "status": "ready",
@@ -177,6 +201,7 @@ def readiness_check():
         }
 
     except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {
             "status": "not_ready",
             "service": "RazorRecon AI",

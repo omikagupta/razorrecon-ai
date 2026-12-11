@@ -6,15 +6,14 @@ BACKEND_DIR = PROJECT_ROOT / "backend"
 
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.db.session import SessionLocal
+from app.db.workspace import workspace_session
+from app.models.ownership import DEMO_ORGANIZATION_ID
 from app.models.reconciliation import ExceptionRecord
 from app.services.reconciliation.evidence import generate_evidence
 
 
 def main():
-    db = SessionLocal()
-
-    try:
+    with workspace_session(DEMO_ORGANIZATION_ID) as db:
         exceptions = (
             db.query(ExceptionRecord)
             .all()
@@ -35,12 +34,7 @@ def main():
         print(f"Exceptions processed: {len(exceptions)}")
         print(f"Evidence created:     {total_evidence}")
 
-    except Exception:
-        db.rollback()
-        raise
 
-    finally:
-        db.close()
 
 
 if __name__ == "__main__":

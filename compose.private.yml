@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: razorrecon
+      POSTGRES_PASSWORD: ${DB_BOOTSTRAP_PASSWORD:?Set the private bootstrap password}
+    volumes: [private_pgdata:/var/lib/postgresql/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, razorrecon]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  provision:
+    image: postgres:16
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: razorrecon
+      POSTGRES_DB: razorrecon
+      PGPASSWORD: ${DB_BOOTSTRAP_PASSWORD:?}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?}
+      DB_ACCOUNT_PASSWORD: ${DB_ACCOUNT_PASSWORD:?}
+      DB_FINANCE_PASSWORD: ${DB_FINANCE_PASSWORD:?}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?}
+    volumes: [./docker/private/provision.sql:/ops/provision.sql:ro]
+    command: [psql, -X, -f, /ops/provision.sql]
+    networks: [data]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  migrate:
+    image: ${PRIVATE_BACKEND_IMAGE:-razorrecon-private-backend:local}
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg2://razorrecon_migrator:${DB_MIGRATION_PASSWORD:?}@postgres/razorrecon
+      PGHOST: postgres
+      PGUSER: razorrecon_migrator
+      PGDATABASE: razorrecon
+      PGPASSWORD: ${DB_MIGRATION_PASSWORD:?}
+    volumes: [./docker/private/grants.sql:/ops/grants.sql:ro]
+    command: [sh, -ec, "alembic upgrade head && psql -X -f /ops/grants.sql"]
+    networks: [data]
+    depends_on:
+      provision: {condition: service_completed_successfully}
+
+  backend:
+    image: ${PRIVATE_BACKEND_IMAGE:-razorrecon-private-backend:local}
+    environment:
+      APP_ENV: production
+      ENABLE_SYNTHETIC_DEMO_API: "false"
+      DATABASE_URL: postgresql+psycopg2://razorrecon_account:${DB_ACCOUNT_PASSWORD:?}@postgres/razorrecon
+      WORKSPACE_DATABASE_URL: postgresql+psycopg2://razorrecon_finance:${DB_FINANCE_PASSWORD:?}@postgres/razorrecon
+      ACCOUNT_ORIGIN: https://razorrecon.test:8443
+      CORS_ORIGINS: https://razorrecon.test:8443
+      ACCOUNT_SMTP_HOST: ${ACCOUNT_SMTP_HOST:-}
+      ACCOUNT_SMTP_PORT: ${ACCOUNT_SMTP_PORT:-465}
+      ACCOUNT_SMTP_SECURITY: ${ACCOUNT_SMTP_SECURITY:-implicit_tls}
+      ACCOUNT_SMTP_FROM: ${ACCOUNT_SMTP_FROM:-}
+      ACCOUNT_SMTP_USER: ${ACCOUNT_SMTP_USER:-}
+      ACCOUNT_SMTP_PASSWORD: ${ACCOUNT_SMTP_PASSWORD:-}
+      ACCOUNT_SMTP_CA_FILE: ${ACCOUNT_SMTP_CA_FILE:-}
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --forwarded-allow-ips, "198.19.81.10", --no-access-log, --timeout-keep-alive, "5", --timeout-graceful-shutdown, "20"]
+    stop_grace_period: 30s
+    user: "10001:10001"
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [data, edge]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  edge:
+    image: ${PRIVATE_FRONTEND_IMAGE:-razorrecon-private-edge:local}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    entrypoint: [nginx, -c, /etc/nginx/private-nginx.conf, -g, "daemon off;"]
+    user: "101:101"
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./docker/private/nginx.conf:/etc/nginx/private-nginx.conf:ro
+      - ./docker/private/proxy.conf:/etc/nginx/private-proxy.conf:ro
+      - ${PRIVATE_TLS_DIR:?}/server.crt:/tls/server.crt:ro
+      - ${PRIVATE_TLS_DIR:?}/server.key:/tls/server.key:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
+    networks:
+      edge:
+        ipv4_address: 198.19.81.10
+        aliases: [razorrecon.test]
+    depends_on:
+      backend: {condition: service_healthy}
+
+volumes:
+  private_pgdata:
+
+networks:
+  data:
+    internal: true
+    ipam:
+      config: [{subnet: 198.19.82.0/28}]
+  edge:
+    ipam:
+      config: [{subnet: 198.19.81.0/28}]
