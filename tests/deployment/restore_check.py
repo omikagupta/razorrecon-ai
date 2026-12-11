@@ -6,7 +6,7 @@ FINANCIAL = (
     "merchants", "orders", "payments", "settlements", "fees", "refunds", "adjustments",
     "reconciliation_runs", "reconciliation_results", "exceptions", "evidence",
     "investigations", "human_reviews", "audit_logs", "financial_imports", "financial_import_records",
-    "payment_taxes", "report_export_events",
+    "payment_taxes", "report_export_events", "investigation_provider_windows",
 )
 IDENTITY = ("organizations", "account_users", "organization_memberships", "account_sessions",
             "account_challenges", "account_attempt_windows", "organization_invitations", "organization_events")
@@ -28,7 +28,8 @@ def fingerprints(dsn):
             WHERE policyname = 'live_runtime_session' AND schemaname = 'public'
         """)).scalar_one()
         assert rls == len(FINANCIAL)
-        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "80ae6dce5041"
+        assert db.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "9adc870bf135"
+        assert db.execute(text("SELECT count(*) FROM investigations WHERE verified_actor_id IS NOT NULL AND context IS NOT NULL")).scalar_one() >= 1
         assert db.execute(text("SELECT count(*) FROM organization_invitations WHERE state='accepted'")).scalar_one() >= 1
         assert db.execute(text("SELECT count(*) FROM organization_events WHERE action='WORKSPACE_SWITCHED'")).scalar_one() >= 1
         assert db.execute(text("SELECT count(*) FROM report_export_events")).scalar_one() >= 1

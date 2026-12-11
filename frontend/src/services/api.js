@@ -123,13 +123,15 @@ export function getExceptionDetails(exceptionId) {
   return request(`/exceptions/${requiredId(exceptionId, "Exception ID")}`);
 }
 
-export function getInvestigationHistory(exceptionId) {
-  return request(`/exceptions/${requiredId(exceptionId, "Exception ID")}/investigations`);
+export function getInvestigationHistory(exceptionId, page = 1) {
+  return request(`/exceptions/${requiredId(exceptionId, "Exception ID")}/investigations?page=${page}`);
 }
 
-export function investigateException(exceptionId) {
+export function investigateException(exceptionId, allowExternal = false) {
   return request(`/exceptions/${requiredId(exceptionId, "Exception ID")}/investigate`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ allow_external: allowExternal }),
   });
 }
 

@@ -167,6 +167,7 @@ def run():
 
         oversized = edge.post("/api/v1/accounts/login", content=b"x" * 17000, headers={"Origin": ORIGIN})
         assert oversized.status_code == 413
+        verify_investigation(edge)
         verify_import(edge, organization)
         verify_invitation(edge, organization, captured)
 
@@ -196,6 +197,24 @@ def run():
                           {"hash": spoofed}).scalar_one() == 0
     assert "razorrecon_http_requests_total" in httpx.get("http://backend:8000/internal/metrics").text
     print("PASS: 16 KiB body limit, concurrent registration/login throttling, trusted edge IP and private metrics")
+
+
+def verify_investigation(edge):
+    run = edge.post("/api/v1/reconciliation-runs", headers={"Origin": ORIGIN, "Idempotency-Key": "edge-smoke"})
+    assert run.status_code == 200, run.text
+    queue = edge.get("/api/v1/exceptions?page_size=1").json()
+    path = "/api/v1/exceptions/" + queue["exceptions"][0]["exception_id"]
+    start = time.perf_counter()
+    first = edge.post(path + "/investigate", headers={"Origin": ORIGIN})
+    elapsed = (time.perf_counter() - start) * 1000
+    assert first.status_code == 200, first.text
+    result = first.json()
+    assert result["investigation_mode"] == "DETERMINISTIC_FALLBACK"
+    assert result["context"]["evidence_package"]["run_id"] == run.json()["run"]["run_id"]
+    assert result["verified_actor_id"] == edge.get("/api/v1/accounts/session").json()["id"]
+    retry = edge.post(path + "/investigate", headers={"Origin": ORIGIN})
+    assert retry.json()["investigation_id"] == result["investigation_id"]
+    print(f"PASS: deterministic investigation with linked run and verified actor in {elapsed:.1f} ms, replay preserved the record")
 
 
 def verify_invitation(owner, organization, captured):

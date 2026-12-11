@@ -30,8 +30,8 @@ Financial routes use the verified session's organization and membership. A missi
 | `GET /api/v1/exceptions` | `status` or `status_filter`, `severity`, `exception_type`, `q` (case-insensitive literal search of exception and payment IDs, up to 100 characters), `page` (>=1), `page_size` (1-100) | Paginated `exceptions` list and filtered tenant total |
 | `GET /api/v1/exceptions/analytics/summary` | None | Exception and financial analytics |
 | `GET /api/v1/exceptions/{exception_id}` | Path ID | Exception, deterministic intelligence, evidence, reviews, audit logs |
-| `GET /api/v1/exceptions/{exception_id}/investigations` | Path ID | Persisted investigation history, newest first |
-| `POST /api/v1/exceptions/{exception_id}/investigate` | Path ID | Investigation response below |
+| `GET /api/v1/exceptions/{exception_id}/investigations` | Path ID, optional `page` | Persisted investigation history, 20 versions per page |
+| `POST /api/v1/exceptions/{exception_id}/investigate` | Path ID, optional `{"allow_external":true}` and `Idempotency-Key` | Exact-result evidence package, validated advisory report or deterministic fallback |
 | `POST /api/v1/workspace/exceptions/{exception_id}/review` | JSON review request | Verified actor and resulting status |
 | `POST /api/v1/exceptions/{exception_id}/review` | JSON review request plus unverified reviewer label | Local synthetic review and resulting status |
 
@@ -45,13 +45,25 @@ The list response has `total`, `page`, `page_size`, `pages`, and `exceptions`. E
   "investigation_mode": "AI_ASSISTED",
   "ai_provider_status": "SUCCESS",
   "evidence_count": 3,
-  "deterministic_analysis": {"classification": "UNEXPLAINED_AMOUNT_MISMATCH"},
-  "ai_analysis": {"summary": "...", "root_cause": "...", "risk_level": "HIGH", "recommended_action": "HUMAN_REVIEW", "confidence": 0.95, "key_evidence": [], "unresolved_questions": []},
+  "deterministic_analysis": {"classification": "AMOUNT_MISMATCH", "result_reference": "RUN"},
+  "ai_analysis": {
+    "summary": {"text": "The saved reconciliation outcome is amount mismatch.", "refs": ["RUN"]},
+    "classification": "AMOUNT_MISMATCH",
+    "hypotheses": [],
+    "uncertainty": {"text": "The evidence does not establish a cause.", "refs": ["RUN"]},
+    "next_steps": [{"text": "Compare the processor breakdown against recorded components.", "refs": ["RUN", "E1"]}],
+    "unresolved_questions": [],
+    "analysis_version": "4A.1"
+  },
   "fallback_reason": null
 }
 ```
 
-`investigation_mode` is `AI_ASSISTED` or `DETERMINISTIC_FALLBACK`; provider status is `SUCCESS`, `UNAVAILABLE`, or `INVALID_RESPONSE`.
+`investigation_mode` is `AI_ASSISTED` or `DETERMINISTIC_FALLBACK`.
+The API also returns saved version metadata, the authenticated actor where
+recorded, and the evidence package under `context`. Provider errors are
+reported as bounded status codes with safe explanations. Legacy responses
+are still available in history. See the [version and retry contract](investigation-architecture.md).
 
 ### Review request
 

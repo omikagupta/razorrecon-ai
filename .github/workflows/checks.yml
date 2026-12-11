@@ -93,5 +93,6 @@ jobs:
             frontend/test-results/screenshots/audit-*.png
             frontend/test-results/screenshots/team-*.png
             frontend/test-results/screenshots/settings-*.png
+            frontend/test-results/screenshots/private-exception-*.png
           retention-days: 7
           if-no-files-found: ignore

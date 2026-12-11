@@ -140,3 +140,26 @@ invitation, organization activity and membership tables.
 
 Public production remains NO-GO pending independent SMTP delivery, public
 TLS and ingress, off-host recovery and provider deployment controls.
+## Grounded investigation candidate
+
+The [investigation guide](investigation-architecture.md) records the evidence
+contract, provider boundary and test method. The PostgreSQL regression suite
+passed 203 tests. The legacy migration round trip checked historical
+financial fingerprints, account state and the absence of invented
+provenance on old rows.
+
+The synthetic benchmark preserved 10/10 labelled classifications and
+completed 10/10 no-provider fallbacks. It accepted seven synthetic contract
+responses with 27 valid citations and rejected all 42 adversarial
+responses. This is a deterministic and validation benchmark, with no
+external model call or measured provider cost.
+
+In one local run, the in-memory deterministic path had a 0.0083 ms
+median and 0.0214 ms maximum across the ten fixtures. The disposable
+private HTTPS path saved a deterministic investigation in 44.4 ms,
+including authenticated actor and source run provenance. Repeating the
+request returned the same record. Encrypted restore matched 28 table
+fingerprints. These observations do not establish production capacity.
+
+Public release remains NO-GO pending independent SMTP, public TLS and
+ingress, off-host recovery and provider deployment controls.

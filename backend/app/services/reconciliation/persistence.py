@@ -196,6 +196,7 @@ def persist_reconciliation_results(
                 exception_count += 1
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
@@ -244,6 +245,7 @@ def persist_reconciliation_results(
                 exception_count += 1
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
@@ -303,6 +305,7 @@ def persist_reconciliation_results(
                 )
 
                 exception = ExceptionRecord(
+                    source_run_id=run.run_id,
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),

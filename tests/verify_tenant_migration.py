@@ -23,12 +23,31 @@ def financial_fingerprints():
         return {
             table: connection.execute(text(f"""
                 SELECT count(*), md5(string_agg(
-                    (to_jsonb(row) - 'expected_currency' - 'actual_currency')::text,
+                    (to_jsonb(row) - 'expected_currency' - 'actual_currency'
+                    {legacy_projection.get(table, "")})::text,
                     E'\n' ORDER BY id))
                 FROM {table} AS row
             """)).one()
             for table in TABLES
         }
+
+
+legacy_projection = {
+    "exceptions": "- 'source_run_id'",
+    "evidence": "- 'snapshot'",
+    "investigations": "- 'context' - 'dedupe_key' - 'verified_actor_id'",
+}
+
+
+def verify_no_invented_provenance():
+    with engine.connect() as connection:
+        for table, fields in (
+            ("exceptions", ("source_run_id",)),
+            ("evidence", ("snapshot",)),
+            ("investigations", ("context", "dedupe_key", "verified_actor_id")),
+        ):
+            condition = " OR ".join(f"{field} IS NOT NULL" for field in fields)
+            assert not connection.execute(text(f"SELECT EXISTS (SELECT FROM {table} WHERE {condition})")).scalar_one()
 
 
 def run():
@@ -53,6 +72,7 @@ def run():
 
     command.upgrade(config, "head")
     assert financial_fingerprints() == before, "Upgrade changed historical financial data."
+    verify_no_invented_provenance()
     command.downgrade(config, ACCOUNT_REVISION)
     assert financial_fingerprints() == before, "Downgrade changed historical financial data."
     command.upgrade(config, "head")

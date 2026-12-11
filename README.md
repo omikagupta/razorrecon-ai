@@ -869,9 +869,7 @@ APP_ENV=development
 
 DATABASE_URL=postgresql+psycopg2://razorrecon:change-me@postgres:5432/razorrecon
 
-LLM_PROVIDER=gemini
-LLM_MODEL=gemini-3.6-flash
-GEMINI_API_KEY=your-gemini-api-key
+LLM_PROVIDER=none
 
 LOG_LEVEL=INFO
 
@@ -883,6 +881,10 @@ POSTGRES_PASSWORD=change-me
 ```
 
 Secrets must be supplied through environment configuration.
+
+For deterministic exception investigation, versioned evidence, the
+synthetic benchmark and the optional provider boundary, see the
+[investigation architecture guide](docs/investigation-architecture.md).
 
 Never commit:
 

@@ -51,6 +51,7 @@ def generate_evidence(
         Evidence(
             exception_id=exception.exception_id,
             evidence_type="PAYMENT",
+            snapshot={"amount": str(payment.amount), "currency": payment.currency, "tax_amount": str(tax_amount)},
             source_table="payments",
             source_record_id=payment.payment_id,
             description=(
@@ -82,6 +83,7 @@ def generate_evidence(
                 Evidence(
                     exception_id=exception.exception_id,
                     evidence_type="ORDER",
+                    snapshot={"amount": str(order.amount), "currency": order.currency},
                     source_table="orders",
                     source_record_id=order.order_id,
                     description=(
@@ -111,6 +113,7 @@ def generate_evidence(
             Evidence(
                 exception_id=exception.exception_id,
                 evidence_type="SETTLEMENT",
+                snapshot={"amount": str(settlement.amount), "currency": settlement.currency},
                 source_table="settlements",
                 source_record_id=settlement.settlement_id,
                 description=(
@@ -139,6 +142,7 @@ def generate_evidence(
             Evidence(
                 exception_id=exception.exception_id,
                 evidence_type="REFUND",
+                snapshot={"amount": str(refund.amount), "currency": payment.currency},
                 source_table="refunds",
                 source_record_id=refund.refund_id,
                 description=(
@@ -166,6 +170,7 @@ def generate_evidence(
             Evidence(
                 exception_id=exception.exception_id,
                 evidence_type="FEE",
+                snapshot={"amount": str(fee.amount), "currency": payment.currency},
                 source_table="fees",
                 source_record_id=fee.fee_id,
                 description=(
@@ -193,6 +198,7 @@ def generate_evidence(
             Evidence(
                 exception_id=exception.exception_id,
                 evidence_type="ADJUSTMENT",
+                snapshot={"amount": str(adjustment.amount), "currency": payment.currency},
                 source_table="adjustments",
                 source_record_id=adjustment.adjustment_id,
                 description=(

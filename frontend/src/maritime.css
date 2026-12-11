@@ -247,3 +247,17 @@
     width: min(264px, calc(100vw - 2rem));
   }
 }
+.ml-evidence-ref {
+  display: inline-block;
+  margin-inline-start: .25rem;
+}
+
+.ml-package-fingerprint {
+  overflow-wrap: anywhere;
+}
+
+.ml-record-page details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: .5rem;
+}

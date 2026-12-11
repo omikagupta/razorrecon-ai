@@ -58,6 +58,9 @@ def persist_investigation(
         fallback_reason=investigation_result.get(
             "fallback_reason"
         ),
+        context=investigation_result.get("context"),
+        verified_actor_id=investigation_result.get("verified_actor_id"),
+        dedupe_key=investigation_result.get("dedupe_key"),
     )
 
     try:

@@ -102,6 +102,7 @@ class ExceptionRecord(OrganizationOwned, Base):
     __table_args__ = (UniqueConstraint("organization_id", "exception_id", name="uq_exceptions_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    source_run_id: Mapped[str | None] = mapped_column(String(100))
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
@@ -157,6 +158,7 @@ class Evidence(OrganizationOwned, Base):
     __tablename__ = "evidence"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     exception_id: Mapped[str] = mapped_column(
         String(100),
@@ -201,6 +203,9 @@ class Investigation(OrganizationOwned, Base):
     __table_args__ = (UniqueConstraint("organization_id", "investigation_id", name="uq_investigations_organization_key"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    verified_actor_id: Mapped[UUID | None] = mapped_column(Uuid)
+    dedupe_key: Mapped[str | None] = mapped_column(String(64))
 
     investigation_id: Mapped[str] = mapped_column(
         String(100),

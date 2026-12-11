@@ -22,6 +22,7 @@ def read_workspace(request: Request, account=Depends(workspace_principal)):
     digest = None if account.get("demo") else session_token(request)
     with workspace_session(account["organization_id"], digest) as db:
         db.info["workspace_role"] = account["role"]
+        db.info["verified_actor_id"] = account.get("id")
         db.info["workspace_demo"] = account.get("demo", False)
         yield db
 
@@ -33,6 +34,8 @@ def operate_workspace(request: Request, account=Depends(workspace_principal)):
         raise HTTPException(403, "Reconciliation operations permission is required.")
     digest = None if account.get("demo") else session_token(request)
     with workspace_session(account["organization_id"], digest) as db:
+        db.info["verified_actor_id"] = account.get("id")
+        db.info["verified_session_digest"] = digest
         yield db
 
 

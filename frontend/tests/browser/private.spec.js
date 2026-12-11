@@ -45,6 +45,9 @@ test("private HTTPS workspace, five roles, review attribution and overlapping or
   await expect(page.getByText(/amount=-0\.40/)).toBeVisible();
   await page.getByRole("button", { name: "Run investigation" }).click();
   await expect(page.getByText(/AI provider unavailable/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence inspector" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open source reconciliation run" })).toHaveAttribute("href", /\/app\/runs\/RUN_/);
+  await expect(page.getByRole("heading", { name: "Investigation history" })).toBeVisible();
   await page.reload();
   await expect(page.getByText(/AI provider unavailable/)).toBeVisible();
   const exceptionPath = new URL(page.url()).pathname;
@@ -52,6 +55,10 @@ test("private HTTPS workspace, five roles, review attribution and overlapping or
     await page.setViewportSize({ width, height });
     expect(await page.locator("body").evaluate(body => body.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await page.screenshot({ path: path.join(directory, "private-exception-" + name + ".png"), fullPage: true });
+    if (name === "mobile") {
+      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(axe.violations.map(issue => issue.id)).toEqual([]);
+    }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
 

@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     # AI
     llm_provider: str = "none"
     llm_model: str = ""
-    gemini_api_key: str | None = None
+    gemini_api_key: SecretStr | None = None
+    investigation_external_organization: str = ""
 
     # API / Security
     cors_origins: str = "http://localhost:5173"
