@@ -91,14 +91,18 @@ def _unique_pairs(pairs):
     return result
 
 
-def validate_grounded(raw, package, facts):
+def parse_grounded(raw):
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > 4096:
         raise ValueError("Provider response exhausted its size budget.")
     try:
         decoded = json.loads(raw, object_pairs_hook=_unique_pairs)
     except RecursionError:
         raise ValueError("Provider response nesting exceeds the validation budget.") from None
-    data = GroundedSelection.model_validate(decoded)
+    return GroundedSelection.model_validate(decoded)
+
+
+def validate_grounded(raw, package, facts):
+    data = parse_grounded(raw)
     status = facts["classification"]
     if status not in OUTCOMES or data.classification != status:
         raise ValueError("Unsupported classification.")

@@ -54,6 +54,8 @@ class BoundedGeminiProvider(AIProvider):
     """Single non-streaming Gemini generation with a hard client deadline."""
 
     name = "gemini"
+    MAX_PROMPT_BYTES = 4500
+    MAX_OUTPUT_TOKENS = 600
 
     def __init__(self, key: str, model: str):
         if not key or not re.fullmatch(r"gemini-[a-z0-9.\-]{1,60}", model):
@@ -64,7 +66,7 @@ class BoundedGeminiProvider(AIProvider):
         return self.complete(prompt)[0]
 
     def complete(self, prompt: str) -> tuple[str, dict]:
-        if not prompt.isascii() or len(prompt) > 4500:
+        if not prompt.isascii() or len(prompt) > self.MAX_PROMPT_BYTES:
             raise ValueError("Provider input exceeds its size budget.")
         try:
             return anyio.run(self._request, prompt)
@@ -79,7 +81,7 @@ class BoundedGeminiProvider(AIProvider):
         data = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
-                "responseMimeType": "application/json", "maxOutputTokens": 600, "candidateCount": 1,
+                "responseMimeType": "application/json", "maxOutputTokens": self.MAX_OUTPUT_TOKENS, "candidateCount": 1,
                 "thinkingConfig": {"thinkingBudget": 0},
             },
         }

@@ -192,6 +192,37 @@ def test_grounded_investigation_idempotency_provider_and_evidence_drift(tenants,
     assert call(analyst, "GET", route + "/investigations").status_code == 401
 
 
+def test_investigation_recovers_from_abandoned_transaction_and_revoked_actor(tenants, monkeypatch):
+    first, _, (actor, analyst), (_, auditor), _, _ = tenants
+    route = "/exceptions/SHARED"
+    writer = grounded.persist_investigation
+
+    def interrupted(db, result):
+        db.execute(text("SELECT pg_advisory_xact_lock(602440)"))
+        raise RuntimeError("Synthetic worker interruption before commit")
+
+    monkeypatch.setattr(grounded, "persist_investigation", interrupted)
+    retry_headers = {"Idempotency-Key": "fixture-worker-retry"}
+    assert call(analyst, "POST", route + "/investigate", headers=retry_headers).status_code == 500
+    assert call(auditor, "GET", route + "/investigations").json()["total"] == 0
+    monkeypatch.setattr(grounded, "persist_investigation", writer)
+    recovered = call(analyst, "POST", route + "/investigate", headers=retry_headers)
+    assert recovered.status_code == 200
+    assert call(analyst, "POST", route + "/investigate", headers=retry_headers).json()["investigation_id"] == recovered.json()["investigation_id"]
+
+    def role_changed(*args):
+        with SessionLocal.begin() as db:
+            db.execute(text("UPDATE organization_memberships SET role='auditor' WHERE organization_id=:org AND user_id=:actor"),
+                       {"org": first, "actor": actor})
+            db.execute(text("DELETE FROM account_sessions WHERE organization_id=:org AND user_id=:actor"),
+                       {"org": first, "actor": actor})
+        return "UNAVAILABLE", None, {}
+
+    monkeypatch.setattr(grounded, "try_provider", role_changed)
+    assert call(analyst, "POST", route + "/investigate", headers={"Idempotency-Key": "fixture-revocation"}).status_code == 401
+    assert call(auditor, "GET", route + "/investigations").json()["total"] == 1
+
+
 def test_team_roles_concurrency_last_owner_and_session_revocation(tenants):
     first, second, (staff, analyst), (_, auditor), (_, reviewer), (_, other) = tenants
     base = "/organizations"

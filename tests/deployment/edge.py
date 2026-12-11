@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import resource
 import secrets
 import socket
 import ssl
@@ -167,7 +168,7 @@ def run():
 
         oversized = edge.post("/api/v1/accounts/login", content=b"x" * 17000, headers={"Origin": ORIGIN})
         assert oversized.status_code == 413
-        verify_investigation(edge)
+        verify_investigation(edge, organization)
         verify_import(edge, organization)
         verify_invitation(edge, organization, captured)
 
@@ -199,11 +200,14 @@ def run():
     print("PASS: 16 KiB body limit, concurrent registration/login throttling, trusted edge IP and private metrics")
 
 
-def verify_investigation(edge):
+def verify_investigation(edge, organization):
     run = edge.post("/api/v1/reconciliation-runs", headers={"Origin": ORIGIN, "Idempotency-Key": "edge-smoke"})
     assert run.status_code == 200, run.text
     queue = edge.get("/api/v1/exceptions?page_size=1").json()
     path = "/api/v1/exceptions/" + queue["exceptions"][0]["exception_id"]
+    start = time.perf_counter()
+    assert edge.get(path).json()["evidence_package"]["run_id"] == run.json()["run"]["run_id"]
+    detail_ms = (time.perf_counter() - start) * 1000
     start = time.perf_counter()
     first = edge.post(path + "/investigate", headers={"Origin": ORIGIN})
     elapsed = (time.perf_counter() - start) * 1000
@@ -215,6 +219,32 @@ def verify_investigation(edge):
     retry = edge.post(path + "/investigate", headers={"Origin": ORIGIN})
     assert retry.json()["investigation_id"] == result["investigation_id"]
     print(f"PASS: deterministic investigation with linked run and verified actor in {elapsed:.1f} ms, replay preserved the record")
+    with admin.begin() as db:
+        db.execute(text("""
+            INSERT INTO payments (organization_id,payment_id,order_id,merchant_id,amount,tax_amount,currency,status,payment_timestamp)
+            SELECT :org,'SYNTHETIC-CAPACITY-'||n,'ORDER','OVERLAPPING',2.50,0,'INR','CAPTURED','2025-12-01'
+            FROM generate_series(1,24) n
+        """), {"org": organization})
+    start = time.perf_counter()
+    cohort = edge.post("/api/v1/reconciliation-runs", headers={"Origin": ORIGIN, "Idempotency-Key": "capacity-25"}, timeout=25)
+    reconcile_ms = (time.perf_counter() - start) * 1000
+    assert cohort.status_code == 200 and cohort.json()["run"]["total_records"] == 25, cohort.status_code
+    start = time.perf_counter()
+    search = edge.get("/api/v1/exceptions?q=SYNTHETIC-CAPACITY&page_size=10&page=2")
+    search_ms = (time.perf_counter() - start) * 1000
+    assert search.status_code == 200 and search.json()["total"] == 24 and len(search.json()["exceptions"]) == 10
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(lambda _: edge.post(path + "/investigate", headers={
+            "Origin": ORIGIN, "Idempotency-Key": "capacity-concurrent",
+        }), range(2)))
+    concurrent_ms = (time.perf_counter() - started) * 1000
+    successes = {r.json()["investigation_id"] for r in responses if r.status_code == 200}
+    assert len(successes) == 1 and all(r.status_code in {200, 409} for r in responses)
+    print(f"CAPACITY: evidence detail {detail_ms:.1f} ms; reconciliation 25 rows {reconcile_ms:.1f} ms "
+          f"({25000/reconcile_ms:.1f} rows/s); exception page 2 {search_ms:.1f} ms; "
+          f"2 concurrent requests {concurrent_ms:.1f} ms ({sorted(r.status_code for r in responses)}); "
+          f"verifier peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss} KiB")
 
 
 def verify_invitation(owner, organization, captured):

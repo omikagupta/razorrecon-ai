@@ -101,3 +101,6 @@ It checks preservation of supplied reconciliation labels, explicit
 missing/conflicting evidence, exact decimal handling, citation validation
 and fallback behavior. Valid responses are synthetic contract fixtures,
 not output measured from Gemini.
+## Phase 4B evaluation
+
+The [evaluation report](ai-evaluation.md) records independent synthetic labels, scoring denominators, transport fault tests and private capacity measurements. It also documents the separately gated live experiment.

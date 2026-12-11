@@ -1,5 +1,13 @@
 # Release readiness
 
+Phase 4B adds an [investigation evaluation report](ai-evaluation.md). The
+offline corpus passed 32 labelled cases, rejected all 108 additional adversarial
+responses and made zero provider calls. The local PostgreSQL 16 suite passed
+209 tests and preserved legacy fingerprints and an account session through the
+migration round trip. Private HTTPS investigation persistence, concurrent replay
+and encrypted recovery of 28 table fingerprints passed. These results support
+private synthetic evaluation. Live provider accuracy and cost remain unmeasured.
+
 **Private deployment-equivalent environment: GO.** The isolated Compose drill
 passed on PostgreSQL 16 and Docker Desktop 29.9.3. Only the Nginx edge
 published ports, both bound to loopback. The stack and its data were removed

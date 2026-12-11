@@ -102,6 +102,9 @@ def investigate_exception(db, exception, allow_external=False, idempotency_key=N
         return serialize(prior)
     facts = deterministic_facts(package)
     status, report, metadata = try_provider(db, package, facts, allow_external)
+    if actor and not db.scalar(text("SELECT public.investigation_actor_matches(:org,:actor)"),
+                               {"org": db.info["organization_id"], "actor": actor}):
+        raise HTTPException(401, "Your investigation session is no longer authorized.")
     db.refresh(exception, with_for_update=True)
     if evidence_package(db, exception)["fingerprint"] != package["fingerprint"]:
         raise HTTPException(409, "Evidence or exception status changed. Reload before investigating again.")

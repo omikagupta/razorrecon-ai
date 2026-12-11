@@ -35,6 +35,7 @@ jobs:
           python "$baseline/scripts/persist_reconciliation.py"
           python tests/verify_tenant_migration.py
           python -m pytest
+          python scripts/evaluate_investigations.py
 
   frontend:
     runs-on: ubuntu-latest
