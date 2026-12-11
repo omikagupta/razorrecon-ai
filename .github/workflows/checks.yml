@@ -91,5 +91,7 @@ jobs:
             frontend/test-results/screenshots/transaction-explorer*.png
             frontend/test-results/screenshots/reports-*.png
             frontend/test-results/screenshots/audit-*.png
+            frontend/test-results/screenshots/team-*.png
+            frontend/test-results/screenshots/settings-*.png
           retention-days: 7
           if-no-files-found: ignore

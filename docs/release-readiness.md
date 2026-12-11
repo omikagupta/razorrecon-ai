@@ -123,3 +123,20 @@ unmeasured. The encrypted restore compares all 25 table fingerprints.
 
 Public deployment remains NO-GO. The existing deployment and provider
 verification conditions still apply.
+## Multi-user organization candidate
+
+[Organization management](team-and-invitations.md) adds owner-managed
+settings, team membership, 48-hour email invitations and session-rotating
+workspace switching. Follow the documented role matrix. The account
+runtime uses scoped database functions for organization administration,
+and the financial runtime retains its original RLS boundary.
+
+The PostgreSQL regression suite passed 201 tests and the legacy migration
+round trip preserved financial records and account state. In private HTTPS,
+an invitation received through SMTP capture was accepted by a newly
+verified account, replay was rejected, and workspace switching rotated the
+session. The restore drill matched 27 fingerprints, including the
+invitation, organization activity and membership tables.
+
+Public production remains NO-GO pending independent SMTP delivery, public
+TLS and ingress, off-host recovery and provider deployment controls.

@@ -50,3 +50,8 @@ new import tables apply the same session-bound PostgreSQL policies.
 
 The [reporting permission matrix](reporting.md#permissions-and-audit-coverage)
 defines access to report totals, CSV exports and redacted audit activity.
+
+The [organization management architecture](team-and-invitations.md#database-and-rollback)
+keeps administration on the account runtime. Workspace switching rotates
+the account session and retains its expiry. Membership revocation removes
+the associated sessions; a stale workspace precondition cannot select a tenant.

@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.api.v1.accounts import cookie_name, digest, dummy_password_hash
+from app.api.v1 import organizations
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.workspace import workspace_session
@@ -91,6 +92,97 @@ def call(token, method, route, **kwargs):
     headers = {"Origin": ORIGIN, "Cookie": f"{cookie_name()}={token}", **kwargs.pop("headers", {})}
     with TestClient(app, base_url=ORIGIN) as client:
         return client.request(method, f"{API}{route}", headers=headers, **kwargs)
+
+
+def test_team_roles_concurrency_last_owner_and_session_revocation(tenants):
+    first, second, (staff, analyst), (_, auditor), (_, reviewer), (_, other) = tenants
+    base = "/organizations"
+    with SessionLocal.begin() as db:
+        owner_id, owner = add_membership(db, first, "owner")
+        _, admin = add_membership(db, first, "admin")
+    for token in (analyst, auditor, reviewer):
+        assert call(token, "GET", base + "/settings").status_code == 200
+        assert call(token, "GET", base + "/members").status_code == 403
+        assert call(token, "POST", base + "/invitations", json={"email": "unused@example.org", "role": "analyst"}).status_code == 403
+    assert call("", "GET", base + "/settings").status_code == 401
+    assert call(admin, "GET", base + "/members").status_code == 200
+    assert call(admin, "PATCH", base + "/settings", json={"name": "Forbidden update"}).status_code == 403
+    assert call(owner, "PATCH", base + "/settings", json={"name": "Operations"}).status_code == 200
+    assert call(owner, "GET", base + "/settings").json()["name"] == "Operations"
+    assert call(admin, "PATCH", base + f"/members/{staff}", json={"expected_role": "analyst", "role": "owner"}).status_code == 403
+    assert call(owner, "DELETE", base + f"/members/{owner_id}", json={"expected_role": "owner"}).status_code == 409
+    assert call(owner, "PATCH", base + f"/members/{owner_id}", json={"expected_role": "owner", "role": "admin"}).status_code == 409
+    with pytest.raises(IntegrityError), SessionLocal.begin() as db:
+        db.execute(text("DELETE FROM organization_memberships WHERE organization_id=:org AND user_id=:owner"),
+                   {"org": first, "owner": owner_id})
+    assert call(owner, "POST", base + "/switch", json={"organization_id": str(second)}).status_code == 403
+
+    def role_update(role):
+        return call(admin, "PATCH", base + f"/members/{staff}",
+                    json={"expected_role": "analyst", "role": role}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        assert sorted(threads.map(role_update, ("auditor", "reviewer"))) == [200, 409]
+    assert call(analyst, "GET", "/accounts/session").status_code == 401
+    activity = call(owner, "GET", base + "/events").json()["items"]
+    assert {row["action"] for row in activity} == {"MEMBER_ROLE_CHANGED", "ORGANIZATION_RENAMED"}
+    assert next(row for row in activity if row["action"] == "ORGANIZATION_RENAMED")["actor_id"] == str(owner_id)
+    assert call(other, "GET", base + "/events").status_code == 403
+
+
+def test_team_invitation_expiry_rotation_and_workspace_switch(tenants, monkeypatch):
+    first, second, (_, analyst), _, _, (recipient_id, recipient) = tenants
+    base = "/organizations"
+    messages = []
+    monkeypatch.setattr(settings, "account_smtp_host", "smtp.example.org")
+    monkeypatch.setattr(settings, "account_smtp_from", "notifier@example.org")
+    monkeypatch.setattr(organizations, "deliver_challenge", lambda email, path, token: messages.append((email, path, token)))
+    with SessionLocal.begin() as db:
+        _, owner = add_membership(db, first, "owner")
+        _, admin = add_membership(db, first, "admin")
+    email = f"{recipient_id}@example.org"
+    payload = {"email": email, "role": "auditor"}
+    assert call(admin, "POST", base + "/invitations", json={**payload, "role": "admin"}).status_code == 403
+    assert call(owner, "POST", base + "/invitations", json=payload).status_code == 202
+    assert call(owner, "POST", base + "/invitations", json=payload).status_code == 202
+    assert len(messages) == 1
+    original = messages[0][2]
+    queue = call(owner, "GET", base + "/invitations").json()["items"]
+    invitation_id = queue[0]["id"]
+    assert "token_hash" not in queue[0]
+    assert call(analyst, "POST", base + "/invitations/accept", json={"token": original}).status_code == 400
+    with SessionLocal.begin() as db:
+        db.execute(text("""
+            UPDATE organization_invitations SET expires_at=now()-interval '1 minute',sent_at=now()-interval '2 minutes'
+            WHERE id=:id
+        """), {"id": invitation_id})
+    assert call(recipient, "POST", base + "/invitations/accept", json={"token": original}).status_code == 400
+    assert call(owner, "POST", base + f"/invitations/{invitation_id}/resend").status_code == 202
+    resent = messages[-1][2]
+    assert resent != original and len(messages) == 2
+    assert call(owner, "POST", base + f"/invitations/{invitation_id}/resend").status_code == 429
+    assert call(owner, "DELETE", base + f"/invitations/{invitation_id}").status_code == 200
+    assert call(recipient, "POST", base + "/invitations/accept", json={"token": resent}).status_code == 400
+    assert call(owner, "POST", base + "/invitations", json=payload).status_code == 429
+
+    # Reset the synthetic test quota to exercise a fresh invitation without sleeping.
+    with SessionLocal.begin() as db:
+        db.execute(text("DELETE FROM account_attempt_windows WHERE subject_hash=:subject"),
+                   {"subject": digest(f"organization-invitations:account:{first}")})
+    assert call(owner, "POST", base + "/invitations", json=payload).status_code == 202
+    fresh = messages[-1][2]
+    assert call(recipient, "POST", base + "/invitations/accept", json={"token": fresh}).json()["organization_id"] == str(first)
+    assert call(recipient, "POST", base + "/invitations/accept", json={"token": fresh}).status_code == 400
+    assert {row["id"] for row in call(recipient, "GET", base).json()["items"]} == {str(first), str(second)}
+    assert call(recipient, "GET", "/transactions/PAY").json()["payment"]["amount"] == "99.21"
+    switched = call(recipient, "POST", base + "/switch", json={"organization_id": str(first)})
+    assert switched.status_code == 204
+    rotated = switched.cookies[cookie_name()]
+    assert call(recipient, "GET", "/accounts/session").status_code == 401
+    assert call(rotated, "GET", "/transactions/PAY").json()["payment"]["amount"] == "7.10"
+    assert call(rotated, "GET", "/transactions/PAY", headers={"X-Maritime-Workspace": str(second)}).status_code == 409
+    assert call(owner, "DELETE", base + f"/members/{recipient_id}", json={"expected_role": "auditor"}).status_code == 200
+    assert call(rotated, "GET", "/transactions/PAY").status_code == 401
 
 
 def preview(token, kind, content):

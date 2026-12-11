@@ -22,9 +22,9 @@ def account(db, organization, email, role):
     """), {"organization": organization, "user": user, "role": role})
 
 
-def ledger(db, organization, amount):
-    values = {"organization": organization, "amount": amount}
-    db.execute(text("INSERT INTO organizations (id, name) VALUES (:organization, 'Browser synthetic fixture')"), values)
+def ledger(db, organization, amount, name):
+    values = {"organization": organization, "amount": amount, "name": name}
+    db.execute(text("INSERT INTO organizations (id, name) VALUES (:organization, :name)"), values)
     db.execute(text("""
         INSERT INTO merchants (organization_id, merchant_id, name, created_at)
         VALUES (:organization, 'MERCHANT-BROWSER', 'Synthetic shop', CURRENT_TIMESTAMP)
@@ -54,10 +54,14 @@ def ledger(db, organization, amount):
 
 
 with engine.begin() as db:
-    first, second = uuid4(), uuid4()
-    ledger(db, first, "100.00")
-    ledger(db, second, "975.21")
+    first, second = sorted((uuid4(), uuid4()))
+    ledger(db, first, "100.00", "Synthetic North")
+    ledger(db, second, "975.21", "Synthetic South")
     account(db, first, os.environ["BROWSER_FIXTURE_EMAIL"], "owner")
     for role in ("admin", "analyst", "reviewer", "auditor"):
         account(db, first, f"{role}-browser-fixture@example.org", role)
     account(db, second, "other-owner-browser-fixture@example.org", "owner")
+    db.execute(text("""
+        INSERT INTO organization_memberships(organization_id,user_id,role)
+        SELECT :organization,id,'auditor' FROM account_users WHERE email=:email
+    """), {"organization": second, "email": os.environ["BROWSER_FIXTURE_EMAIL"]})

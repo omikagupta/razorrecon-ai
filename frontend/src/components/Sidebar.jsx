@@ -8,7 +8,10 @@ import {
   Upload,
   ChartNoAxesColumn,
   ClipboardList,
+  Users,
+  Settings,
 } from "lucide-react";
+import OrganizationSwitcher from "./OrganizationSwitcher.jsx";
 
 const navigation = [
   {
@@ -38,11 +41,15 @@ const navigation = [
   },
   { name: "Reports", path: "/app/reports", icon: ChartNoAxesColumn },
   { name: "Audit", path: "/app/audit", icon: ClipboardList },
+  { name: "Team", path: "/app/team", icon: Users },
+  { name: "Settings", path: "/app/settings", icon: Settings },
 ];
 
-function Sidebar({ isOpen = false, onClose, demo, role }) {
-  const verifiedRoutes = ["/app/transactions", "/app/imports", "/app/reports", "/app/audit"];
+function Sidebar({ isOpen = false, onClose, account }) {
+  const { demo, role } = account;
+  const verifiedRoutes = ["/app/transactions", "/app/imports", "/app/reports", "/app/audit", "/app/team", "/app/settings"];
   const mayAudit = ["owner", "admin", "auditor"].includes(role);
+  const mayManage = ["owner", "admin"].includes(role);
   return (
     <aside className={`sidebar ${isOpen ? "open" : ""}`}>
       <div className="brand">
@@ -55,12 +62,16 @@ function Sidebar({ isOpen = false, onClose, demo, role }) {
           <span>Financial workspace</span>
         </div>
       </div>
+      {account.organization_id && <div className="ml-organization-nav">
+        <strong>{account.organization_name}</strong>
+        <OrganizationSwitcher key={account.organization_id} account={account} />
+      </div>}
 
       <nav className="navigation" id="workspace-navigation" aria-label="Workspace navigation">
         <p className="nav-label">OPERATIONS</p>
 
         {navigation.filter(item => (!demo || !verifiedRoutes.includes(item.path)) &&
-          (mayAudit || item.path !== "/app/audit")).map((item) => {
+          (mayAudit || item.path !== "/app/audit") && (mayManage || item.path !== "/app/team")).map((item) => {
           const Icon = item.icon;
 
           return (

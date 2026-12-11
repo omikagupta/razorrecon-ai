@@ -1283,3 +1283,7 @@ See the [financial import formats and permission matrix](docs/financial-imports.
 Open **Reports** for exact-currency reconciliation summaries and run
 comparisons. Eligible roles can download bounded CSVs and inspect their
 recorded activity in **Audit**. See the [reporting and audit guide](docs/reporting.md).
+
+Open **Team** and **Settings** to manage a verified organization. Accounts
+with more than one membership can switch from the workspace sidebar.
+See the [team and invitation guide](docs/team-and-invitations.md).

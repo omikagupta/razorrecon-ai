@@ -19,6 +19,9 @@ const ImportDetail = workspacePage("ImportDetail");
 const NewImport = workspacePage("NewImport");
 const Reports = lazy(() => import("./pages/Reports.jsx"));
 const Audit = lazy(() => import("./pages/Audit.jsx"));
+const Team = lazy(() => import("./pages/Team.jsx"));
+const Settings = lazy(() => import("./pages/OrganizationSettings.jsx"));
+const AcceptInvitation = lazy(() => import("./pages/AcceptInvitation.jsx"));
 const publicPage = name => lazy(() => import("./pages/PublicPages.jsx").then(module => ({ default: module[name] })));
 const publicRoutes = [["platform", "Platform"], ["solutions", "Solutions"], ["how-it-works", "HowItWorks"],
   ["security", "Security"], ["docs", "Docs"], ["about", "About"], ["contact", "Contact"]]
@@ -56,6 +59,7 @@ export function AppRoutes() {
         <Route path="*" element={<NotFound />} />
       </Route>
       {accountRoutes.map(([path, action]) => <Route key={path} path={path} element={<Account key={action} action={action} />} />)}
+      <Route path="/accept-invitation" element={<AcceptInvitation />} />
       <Route path="/app" element={<Workspace />}>
         <Route index element={<Dashboard />} />
         <Route path="exceptions" element={<Exceptions />} />
@@ -69,6 +73,8 @@ export function AppRoutes() {
         <Route path="imports/:importId" element={<ImportDetail />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit" element={<Audit />} />
+        <Route path="team" element={<Team />} />
+        <Route path="settings" element={<Settings />} />
       </Route>
       <Route path="/exceptions/*" element={<LegacyWorkspaceRoute />} />
       <Route path="/runs/*" element={<LegacyWorkspaceRoute />} />

@@ -182,3 +182,47 @@ test("private HTTPS reporting, CSV download, audit and mobile accessibility", as
   await page.goto("/app/audit");
   await expect(page.getByRole("alert")).toContainText("Permission denied");
 });
+
+test("private HTTPS organization settings, team and isolated switching", async ({ page }) => {
+  test.setTimeout(90000);
+  const directory = path.resolve("test-results/screenshots");
+  await mkdir(directory, { recursive: true });
+  await page.goto("/login");
+  await signIn(page, process.env.BROWSER_FIXTURE_EMAIL);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Organization name").fill("Synthetic North Operations");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Organization name saved.")).toBeVisible();
+  await expect(page.locator(".ml-organization-nav strong")).toHaveText("Synthetic North Operations");
+  await page.getByRole("link", { name: "Team", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Organization members" })).toBeVisible();
+  await expect(page.getByText("Organization renamed", { exact: true })).toBeVisible();
+  for (const [name, width, height] of [["desktop", 1440, 1000], ["tablet", 820, 1024], ["mobile", 390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const [route, title] of [["team", "Team"], ["settings", "Organization settings"]]) {
+      await page.goto("/app/" + route);
+      await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: route === "team" ? "Invite a teammate" : "Workspace identity" })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(axe.violations.map(issue => issue.id)).toEqual([]);
+      await page.screenshot({ path: path.join(directory, route + "-" + name + ".png"), fullPage: true });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/app/transactions/PAY-BROWSER");
+  await expect(page.getByText("INR 100.00", { exact: true })).toBeVisible();
+  const north = new URL(page.url());
+  expect(north.searchParams.has("workspace")).toBe(true);
+  await page.getByRole("combobox", { name: "Organization", exact: true }).selectOption({ label: "Synthetic South · auditor" });
+  await page.getByRole("button", { name: "Switch organization" }).click();
+  await expect(page.getByRole("heading", { name: "Reconciliation overview" })).toBeVisible();
+  await expect(page.locator(".ml-organization-nav strong")).toHaveText("Synthetic South");
+  await page.goto(north.pathname + north.search);
+  await expect(page.getByRole("alert")).toContainText("This link belongs to another organization");
+  await page.goto("/app/transactions/PAY-BROWSER");
+  await expect(page.getByText("INR 975.21", { exact: true })).toBeVisible();
+  await expect(page.getByText("INR 100.00", { exact: true })).toHaveCount(0);
+  await page.goto("/app/team");
+  await expect(page.getByRole("alert")).toContainText("Permission denied");
+});

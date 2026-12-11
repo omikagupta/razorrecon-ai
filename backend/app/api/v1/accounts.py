@@ -191,12 +191,8 @@ def complete_challenge(db, request, data, purpose):
         WHERE id = :user_id
     """), {"password_hash": hasher.hash(data.password), "user_id": user_id})
     if purpose == "verify":
-        organization_id = uuid4()
-        db.execute(text("INSERT INTO organizations (id, name) VALUES (:id, 'My workspace')"), {"id": organization_id})
-        db.execute(text("""
-            INSERT INTO organization_memberships (organization_id, user_id, role)
-            VALUES (:organization_id, :user_id, 'owner')
-        """), {"organization_id": organization_id, "user_id": user_id})
+        db.execute(text("SELECT public.create_personal_workspace(:user,:workspace)"),
+                   {"workspace": uuid4(), "user": user_id})
     db.execute(text("DELETE FROM account_sessions WHERE user_id = :user_id"), {"user_id": user_id})
     db.execute(text("DELETE FROM account_challenges WHERE user_id = :user_id"), {"user_id": user_id})
     db.commit()
@@ -226,12 +222,8 @@ def login(data: SignIn, request: Request, response: Response, db: Database):
         raise HTTPException(401, "Email or password is invalid.") from None
     if not password_hash:
         raise HTTPException(401, "Email or password is invalid.")
-    organization_id = db.execute(text("""
-        SELECT organization_id FROM organization_memberships WHERE user_id = :user_id
-        ORDER BY organization_id LIMIT 1
-    """), {"user_id": user["id"]}).scalar_one_or_none()
-    if organization_id is None:
-        raise HTTPException(403, "Workspace access is unavailable.")
+    organization_id = db.execute(text("SELECT public.default_account_workspace(:user_id)"),
+                                 {"user_id": user["id"]}).scalar_one()
     if hasher.check_needs_rehash(password_hash):
         db.execute(text("UPDATE account_users SET password_hash = :hash WHERE id = :id"),
                    {"hash": hasher.hash(data.password), "id": user["id"]})
@@ -248,28 +240,39 @@ def login(data: SignIn, request: Request, response: Response, db: Database):
         "expires_at": datetime.now(UTC) + timedelta(seconds=session_seconds),
     })
     db.commit()
+    set_session_cookie(response, token, session_seconds)
+
+
+def set_session_cookie(response: Response, token: str, lifetime: int):
     response.headers["Cache-Control"] = "no-store"
     response.set_cookie(
-        cookie_name(), token, max_age=session_seconds, secure=cookie_name().startswith("__Host-"),
+        cookie_name(), token, max_age=lifetime, secure=cookie_name().startswith("__Host-"),
         httponly=True, samesite="lax", path="/",
     )
 
 
-def require_account(request: Request, db: Database):
+def require_identity(request: Request, db: Database):
     account = db.execute(text("""
-        SELECT u.id, u.email, m.role, m.organization_id
-        FROM account_sessions s
-        JOIN account_users u ON u.id = s.user_id
-        JOIN organization_memberships m ON m.user_id = s.user_id AND m.organization_id = s.organization_id
-        WHERE s.token_hash = :token AND s.expires_at > CURRENT_TIMESTAMP AND u.verified_at IS NOT NULL
+        SELECT actor AS id,email,role,org AS organization_id,organization_name
+        FROM public.organization_identity(:token)
     """), {"token": session_token(request)}).mappings().first()
     if account is None:
         raise HTTPException(401, "Sign in to continue.")
     return dict(account)
 
 
+def require_account(request: Request, db: Database):
+    account = require_identity(request, db)
+    if account["organization_id"] is None:
+        raise HTTPException(403, "Choose an organization before opening its workspace.")
+    expected = request.headers.get("x-maritime-workspace")
+    if expected and expected != str(account["organization_id"]):
+        raise HTTPException(409, {"error": "WORKSPACE_CHANGED", "message": "The active organization changed. Reload this workspace."})
+    return account
+
+
 @router.get("/session")
-def current_session(response: Response, account: Annotated[dict, Depends(require_account)]):
+def current_session(response: Response, account: Annotated[dict, Depends(require_identity)]):
     response.headers["Cache-Control"] = "no-store"
     return account
 

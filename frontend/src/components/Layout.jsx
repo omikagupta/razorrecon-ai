@@ -1,9 +1,11 @@
-import { useEffect, useState, useRef } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
-import { accountRequest, getDashboardAnalytics } from "../services/api.js";
+import { accountRequest, getDashboardAnalytics, setActiveWorkspace } from "../services/api.js";
+import { workspaceChangeKey, workspaceDetailScope } from "../services/organizationNavigation.js";
 import { Alert, Badge, Button, EmptyState, Loading } from "./ui.jsx";
 import Sidebar from "./Sidebar.jsx";
+import OrganizationSwitcher from "./OrganizationSwitcher.jsx";
 
 const operations = new Set(["owner", "admin", "analyst"]);
 
@@ -36,12 +38,41 @@ export default function Layout() {
   }, [attempt]);
 
   const signedIn = Boolean(session.account);
+  const organization = session.account?.organization_id;
+  useLayoutEffect(() => {
+    setActiveWorkspace(organization ?? null);
+    return () => setActiveWorkspace(null);
+  }, [organization]);
   useEffect(() => {
     if (!signedIn) return;
     const expire = () => setSession({ error: { status: 401 }, expired: true });
     window.addEventListener("maritime:unauthorized", expire);
     return () => window.removeEventListener("maritime:unauthorized", expire);
   }, [signedIn]);
+  useEffect(() => {
+    if (!organization) return;
+    const reload = () => window.location.replace("/app");
+    let active = true;
+    const refreshName = () => accountRequest("session").then(updated => {
+      if (active && updated.organization_id === organization) setSession({ account: updated });
+    }).catch(() => {});
+    const changed = event => {
+      if (event.key === workspaceChangeKey) reload();
+      if (event.key === workspaceChangeKey + ":rename") refreshName();
+    };
+    const restored = event => { if (event.persisted) reload(); };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", restored);
+    window.addEventListener(workspaceChangeKey, reload);
+    window.addEventListener("maritime:organization-renamed", refreshName);
+    return () => {
+      active = false;
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", restored);
+      window.removeEventListener(workspaceChangeKey, reload);
+      window.removeEventListener("maritime:organization-renamed", refreshName);
+    };
+  }, [organization]);
 
   if (session.loading) return <main className="ml-workspace-fallback"><Loading /></main>;
   if (session.error) {
@@ -60,15 +91,20 @@ export default function Layout() {
   }
 
   const { account } = session;
+  if (organization === null) return <main className="ml-workspace-fallback">
+    <EmptyState title="Choose an organization"><p>Accept an invitation to join a workspace.</p>
+      <OrganizationSwitcher account={account} /><Link to="/account">Account settings</Link></EmptyState>
+  </main>;
   const [, , section, detail] = location.pathname.split("/");
   const sectionLabel = { exceptions: "Exceptions", runs: "Reconciliation runs", transactions: "Transactions",
-    imports: "Imports", reports: "Reports", audit: "Audit" }[section];
+    imports: "Imports", reports: "Reports", audit: "Audit", team: "Team", settings: "Settings" }[section];
+  const scope = workspaceDetailScope(location.pathname, location.search, organization);
   function close() { setOpenedAt(null); }
   return <div className="app-layout" onKeyDown={event => {
     if (open && event.key === "Escape") { close(); menu.current?.focus(); }
   }}>
     <a href="#workspace-content" className="ml-skip">Skip to content</a>
-    <Sidebar isOpen={open} onClose={close} demo={account.demo} role={account.role} />
+    <Sidebar isOpen={open} onClose={close} account={account} />
     {open && <button aria-label="Close workspace navigation" className="sidebar-backdrop" onClick={close} />}
     <main className="main-content">
       <header className="topbar">
@@ -85,7 +121,10 @@ export default function Layout() {
           {!account.demo && <Link to="/account" aria-label="Account settings">Account</Link>}</div>
       </header>
       <section className="page-content" id="workspace-content" tabIndex={-1}>
-        <Outlet context={{ canOperate: operations.has(account.role), demo: Boolean(account.demo), role: account.role }} />
+        {scope?.conflict ? <Alert title="This link belongs to another organization">
+          <p>Switch to that organization and reopen the link.</p><Button to="/app">Return to workspace</Button>
+        </Alert> : scope?.search ? <Navigate replace to={{ pathname: location.pathname, search: scope.search, hash: location.hash }} />
+          : <Outlet key={organization ?? "demo"} context={{ canOperate: operations.has(account.role), demo: Boolean(account.demo), role: account.role }} />}
       </section>
     </main>
   </div>;

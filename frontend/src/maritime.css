@@ -196,3 +196,43 @@
 .ml-import-form input[type="file"] {
   max-width: 100%;
 }
+.ml-organization-nav {
+  display: grid;
+  gap: .75rem;
+  padding: .875rem 1rem;
+  border-bottom: 1px solid rgba(183, 216, 207, .22);
+  color: #f3f5f2;
+  overflow-wrap: anywhere;
+}
+
+.ml-organization-switcher, .ml-team-actions {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.ml-organization-switcher select, .ml-team-actions select {
+  min-height: 38px;
+  max-width: 100%;
+  border: 1px solid #647786;
+  border-radius: 4px;
+  background: #fff;
+  color: #102b3f;
+  padding: .35rem .55rem;
+}
+
+.ml-team-actions form {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.sidebar {
+  overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+  .sidebar:not(.open) {
+    visibility: hidden;
+  }
+}

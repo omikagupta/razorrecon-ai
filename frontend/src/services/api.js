@@ -3,6 +3,11 @@ const API_BASE_URL =
   "/api/v1";
 
 const REQUEST_TIMEOUT_MS = 15_000;
+let activeWorkspace = null;
+
+export function setActiveWorkspace(id) {
+  activeWorkspace = id;
+}
 
 async function request(path, options = {}, download = false) {
   const controller = new AbortController();
@@ -14,9 +19,11 @@ async function request(path, options = {}, download = false) {
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
+      cache: "no-store",
       signal: controller.signal,
       headers: {
         Accept: "application/json",
+        ...(activeWorkspace && !path.startsWith("/accounts/") && { "X-Maritime-Workspace": activeWorkspace }),
         ...options.headers,
       },
     });
@@ -27,6 +34,7 @@ async function request(path, options = {}, download = false) {
       if (response.status === 401 && !path.startsWith("/accounts/")) {
         window.dispatchEvent(new Event("maritime:unauthorized"));
       }
+      if (payload?.error === "WORKSPACE_CHANGED") window.dispatchEvent(new Event("maritime:workspace-changed"));
       const error = new Error(
         payload?.detail?.message ||
           payload?.detail ||
@@ -73,6 +81,13 @@ function exceptionPath(params) {
   if (params.search) query.set("q", params.search);
 
   return `/exceptions?${query}`;
+}
+
+export function organizationRequest(path = "", method = "GET", data) {
+  return request("/organizations" + path, {
+    method,
+    ...(data && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+  });
 }
 
 function requiredId(value, label) {

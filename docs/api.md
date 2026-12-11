@@ -109,3 +109,21 @@ See the [CSV field reference](financial-imports.md).
 | GET `/api/v1/audit` | Owner, admin or auditor access. Filters include `page`, `start`, `end`, `actor`, `action` and `entity`. |
 
 See [reporting semantics and export security](reporting.md).
+
+## Organization management
+
+| Method and path | Behavior |
+| --- | --- |
+| GET `/api/v1/organizations` | List active memberships for the account, paginated using `after`. |
+| POST `/api/v1/organizations/switch` | Rotate the session into a verified target membership using `organization_id`. |
+| GET, PATCH `/api/v1/organizations/settings` | Read the active workspace or rename it with owner authority. |
+| GET `/api/v1/organizations/members` | Manager-only member page using `after`. |
+| PATCH, DELETE `/api/v1/organizations/members/{id}` | Change a member's role or revoke membership, with `expected_role` as the edit precondition. |
+| GET, POST `/api/v1/organizations/invitations` | Manager-only invitation listing and invitation creation. |
+| POST `/api/v1/organizations/invitations/{id}/resend` | Rotate and resend an outstanding invitation. |
+| DELETE `/api/v1/organizations/invitations/{id}` | Revoke an outstanding invitation. |
+| POST `/api/v1/organizations/invitations/accept` | Accept a valid `token` while authenticated with the invited verified email. |
+| GET `/api/v1/organizations/events` | Manager-only redacted team activity, paginated using `before`. |
+
+Mutations require the configured Origin. Subject IDs and filters are not
+organization authority. See [team roles and session lifecycle](team-and-invitations.md).

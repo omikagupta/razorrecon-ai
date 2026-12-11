@@ -81,6 +81,9 @@ def seed_and_check_rls(client, organization):
     assert run.json()["run"]["total_records"] == 1
     assert_denied(account_engine, "SET ROLE razorrecon_workspace")
     assert_denied(account_engine, "SELECT id FROM merchants")
+    assert_denied(account_engine, "SELECT user_id FROM organization_memberships")
+    assert_denied(account_engine, "SELECT token_hash FROM organization_invitations")
+    assert_denied(finance, "SELECT subject_id FROM organization_events")
     assert_denied(finance, "SET ROLE razorrecon_migrator")
     assert_denied(finance, "SET ROLE razorrecon_account")
     assert_denied(finance, "SELECT token_hash FROM account_sessions")
@@ -165,6 +168,7 @@ def run():
         oversized = edge.post("/api/v1/accounts/login", content=b"x" * 17000, headers={"Origin": ORIGIN})
         assert oversized.status_code == 413
         verify_import(edge, organization)
+        verify_invitation(edge, organization, captured)
 
     def burst(i):
         with httpx.Client(base_url=ORIGIN, verify=TLS, timeout=12) as client:
@@ -192,6 +196,40 @@ def run():
                           {"hash": spoofed}).scalar_one() == 0
     assert "razorrecon_http_requests_total" in httpx.get("http://backend:8000/internal/metrics").text
     print("PASS: 16 KiB body limit, concurrent registration/login throttling, trusted edge IP and private metrics")
+
+
+def verify_invitation(owner, organization, captured):
+    email = f"invite-{uuid4()}@example.org"
+    headers = {"Origin": ORIGIN}
+    base = "/api/v1/organizations"
+    invite = owner.post(base + "/invitations", json={"email": email, "role": "auditor"}, headers=headers)
+    assert invite.status_code == 202, (invite.status_code, invite.text)
+    invitation = receive("accept-invitation", captured)
+    with httpx.Client(base_url=ORIGIN, verify=TLS, timeout=8) as recipient:
+        post(recipient, "register", {"email": email}, 202)
+        verification = receive("verify-email", captured)
+        post(recipient, "verify-email", {"token": verification, "password": password}, 204)
+        post(recipient, "login", {"email": email, "password": password}, 204)
+        personal = recipient.get("/api/v1/accounts/session").json()["organization_id"]
+        assert personal != organization
+        started = time.perf_counter()
+        result = recipient.post(base + "/invitations/accept", json={"token": invitation}, headers=headers)
+        accept_ms = (time.perf_counter() - started) * 1000
+        assert result.status_code == 200 and result.json()["organization_id"] == organization
+        assert recipient.post(base + "/invitations/accept", json={"token": invitation}, headers=headers).status_code == 400
+        listed = recipient.get(base).json()
+        assert {item["id"] for item in listed["items"]} == {personal, organization}
+        old = recipient.cookies.get(cookie_name)
+        started = time.perf_counter()
+        switched = recipient.post(base + "/switch", json={"organization_id": organization}, headers=headers)
+        switch_ms = (time.perf_counter() - started) * 1000
+        assert switched.status_code == 204 and recipient.cookies.get(cookie_name) != old
+        assert recipient.get("/api/v1/accounts/session").json()["role"] == "auditor"
+        assert recipient.get("/api/v1/transactions", headers={"X-Maritime-Workspace": personal}).status_code == 409
+        assert recipient.get("/api/v1/transactions?q=benchmark-pay").json()["items"]
+        assert recipient.get("/api/v1/accounts/session", headers={"Cookie": f"{cookie_name}={old}"}).status_code == 401
+    print(f"PASS: captured invitation, new account verification, replay rejection and rotated workspace session; "
+          f"accept {accept_ms:.1f} ms, switch {switch_ms:.1f} ms over private HTTPS")
 
 
 def verify_import(edge, organization):

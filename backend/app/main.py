@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.financial_workspace import router as financial_workspace_router
 from app.api.v1.reports import router as reports_router
+from app.api.v1.organizations import router as organizations_router
 
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.exceptions import router as exceptions_router
@@ -110,6 +111,7 @@ app.include_router(accounts_router)
 app.include_router(workspace_reviews_router)
 app.include_router(financial_workspace_router)
 app.include_router(reports_router)
+app.include_router(organizations_router)
 
 
 @app.get("/internal/metrics", include_in_schema=False, response_class=PlainTextResponse)

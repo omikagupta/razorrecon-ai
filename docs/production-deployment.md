@@ -65,3 +65,13 @@ the application, keep the schema and compatible role grants in place. If a
 previous image cannot safely operate with the imported records, hold traffic
 and roll forward. Restore only into a separate, verified database using the
 backup procedure above.
+
+## Organization lifecycle migration
+
+Apply revision `80ae6dce5041` and the current grants before replacing an
+older application image. The account runtime moves organization and membership
+access behind narrow database functions. Take an encrypted backup before
+upgrade. Once invitation or organization activity exists, keep the schema
+and roll forward or recover to a separate database. An older image may
+expect direct organization table grants and should only be used after
+checking schema and permission compatibility.
