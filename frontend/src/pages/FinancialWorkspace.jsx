@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Badge, Button, Card, Input, Loading, Table } from "../components/ui.jsx";
 import {
   confirmFinancialImport, financialImport, importHistory, importTemplate, listTransactions,
   loadSyntheticWorkspace, previewFinancialImport, transactionDetails,
 } from "../services/api.js";
+import { usePage, useRemote } from "../services/workspaceQuery.js";
 
 const kinds = ["payments", "settlements", "refunds", "fees", "taxes", "adjustments"];
 const label = value => value ? value.replaceAll("_", " ").replace(/^./, char => char.toUpperCase()) : "—";
@@ -12,19 +13,7 @@ const when = value => value ? new Date(value.endsWith("Z") || /[+-][0-9]{2}:[0-9
   ? value : value + "Z").toLocaleString() : "—";
 const route = (section, id) => "/app/" + section + "/" + encodeURIComponent(id);
 
-function useRemote(loader, key) {
-  const [result, setResult] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    loader(key).then(data => { if (active) setResult({ key, attempt, data }); },
-      error => { if (active) setResult({ key, attempt, error }); });
-    return () => { active = false; };
-  }, [loader, key, attempt]);
-  return [result?.key === key && result.attempt === attempt ? result : null, () => setAttempt(value => value + 1)];
-}
-
-function RemoteState({ result, retry, children }) {
+export function RemoteState({ result, retry, children }) {
   if (!result) return <Loading />;
   if (result.error) return <Alert title={result.error.status === 403 ? "Permission denied" : "Unable to load records"}>
     <p>{result.error.message}</p><Button variant="secondary" onClick={retry}>Retry</Button>
@@ -36,21 +25,12 @@ function Heading({ title, children }) {
   return <header className="page-header"><div><h1>{title}</h1>{children}</div></header>;
 }
 
-function Paging({ page, hasNext, move }) {
+export function Paging({ page, hasNext, move }) {
   return <div className="ml-actions ml-review-actions">
     <Button variant="secondary" disabled={page <= 1} onClick={() => move(page - 1)}>Previous</Button>
     <span aria-live="polite">Page {page}</span>
     <Button variant="secondary" disabled={!hasNext} onClick={() => move(page + 1)}>Next</Button>
   </div>;
-}
-
-function usePage(setParams) {
-  return number => setParams(current => {
-    const next = new URLSearchParams(current);
-    if (number > 1) next.set("page", String(number));
-    else next.delete("page");
-    return next;
-  });
 }
 
 export function Imports() {
@@ -199,7 +179,7 @@ export function WorkspaceOnboarding() {
 
 const filters = [
   ["q", "Payment, order or merchant ID"], ["currency", "Currency"], ["status", "Payment status"],
-  ["start", "From date", "date"], ["end", "To date", "date"], ["import_id", "Import batch ID"],
+  ["start", "From date", "date"], ["end", "To date", "date"], ["import_id", "Import batch ID"], ["run_id", "Reconciliation run ID"],
 ];
 const outcomes = ["MATCHED", "AMOUNT_MISMATCH", "MISSING_SETTLEMENT", "CURRENCY_MISMATCH", "DUPLICATE_SETTLEMENT"];
 
@@ -212,13 +192,14 @@ export function Transactions() {
   function apply(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    if (params.has("report_scope")) values.set("report_scope", "true");
     setParams([...values].flatMap(([key, value]) => value.trim() ? [[key, value.trim()]] : []));
   }
   return <div className="ml-record-page">
     <Heading title="Transactions"><p>Search scoped payment records and inspect reconciliation history.</p></Heading>
     <Card><form key={formKey} className="ml-record-filters" onSubmit={apply}>
       {filters.map(([key, name, type]) => <Input key={key} name={key} label={name} type={type}
-        maxLength={key === "currency" ? 3 : 50} defaultValue={params.get(key) ?? ""} />)}
+        maxLength={key === "currency" ? 3 : key === "run_id" ? 100 : 50} defaultValue={params.get(key) ?? ""} />)}
       <label className="ml-input">Reconciliation outcome<select name="outcome" defaultValue={params.get("outcome") ?? ""}>
         <option value="">All outcomes</option>{outcomes.map(value => <option value={value} key={value}>{label(value)}</option>)}
       </select></label>

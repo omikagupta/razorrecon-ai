@@ -14,7 +14,7 @@ BEGIN
     FOREACH tbl IN ARRAY ARRAY['merchants', 'orders', 'payments', 'settlements', 'fees', 'refunds',
       'adjustments', 'reconciliation_runs', 'reconciliation_results', 'exceptions', 'evidence',
       'investigations', 'human_reviews', 'audit_logs', 'financial_imports',
-      'financial_import_records', 'payment_taxes']
+      'financial_import_records', 'payment_taxes', 'report_export_events']
     LOOP
         EXECUTE format('DROP POLICY IF EXISTS private_backup_read ON public.%I', tbl);
         EXECUTE format('CREATE POLICY private_backup_read ON public.%I FOR SELECT TO razorrecon_backup USING (true)', tbl);

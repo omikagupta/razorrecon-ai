@@ -1279,3 +1279,7 @@ preview row validation and confirm records in your organization. The
 refunds, adjustments, reconciliation runs and exception evidence. The empty
 workspace also offers an explicitly labelled synthetic evaluation dataset.
 See the [financial import formats and permission matrix](docs/financial-imports.md).
+
+Open **Reports** for exact-currency reconciliation summaries and run
+comparisons. Eligible roles can download bounded CSVs and inspect their
+recorded activity in **Audit**. See the [reporting and audit guide](docs/reporting.md).

@@ -97,6 +97,78 @@ def preview(token, kind, content):
     return call(token, "POST", "/imports/preview/" + kind, content=content, headers={"Content-Type": "text/csv"})
 
 
+def test_report_snapshot_export_and_audit(tenants):
+    first, _, (actor, analyst), (_, auditor), (_, reviewer), (_, other) = tenants
+    assert call("", "GET", "/reports").status_code == 401
+    first_report = call(analyst, "GET", "/reports?run_id=SHARED-RUN").json()
+    other_report = call(other, "GET", "/reports?run_id=SHARED-RUN").json()
+    assert first_report["categories"]["unmatched"] == 1
+    assert not first_report["financial_components_available"]
+    assert any(row["currency"] == "USD" for row in other_report["money"])
+    assert all(row["currency"] == "INR" for row in first_report["money"])
+
+    sample = template("payments").replace("100.00", "9007199254740993.07")
+    batch = preview(analyst, "payments", sample).json()
+    assert call(analyst, "POST", f"/imports/{batch['id']}/confirm").json()["status"] == "committed"
+    for kind in ("refunds", "fees", "taxes", "adjustments"):
+        batch = preview(analyst, kind, template(kind)).json()
+        assert call(analyst, "POST", f"/imports/{batch['id']}/confirm").json()["status"] == "committed"
+    live = call(reviewer, "GET", "/reports?start=2026-01-01&end=2026-01-01&currency=INR").json()
+    assert live["categories"]["unreconciled"] == 1
+    assert {row["metric"]: row["amount"] for row in live["money"]} == {
+        "expected": "9007199254740993.07", "refunds": "1.00", "fees": "2.00", "taxes": "0.50", "adjustments": "-1.00",
+    }
+    assert call(analyst, "GET", "/reports?run_id=SHARED-RUN").json()["payment_count"] == 1
+    assert call(analyst, "GET", "/reports?run_id=absent").status_code == 404
+    assert call(analyst, "GET", "/reports?start=1900-01-01&end=1900-01-01").json()["payment_count"] == 0
+    assert call(analyst, "GET", "/reports?start=2026-01-02&end=2026-01-01").status_code == 422
+    assert call(reviewer, "POST", "/reports/export/overview").status_code == 403
+    assert call(analyst, "GET", "/audit").status_code == 403
+    with workspace_session(first) as db:
+        db.execute(text("""
+            UPDATE reconciliation_runs SET total_records=1 WHERE run_id='SHARED-RUN'
+        """))
+        db.execute(text("""
+            INSERT INTO payments (organization_id,payment_id,order_id,merchant_id,amount,currency,status,payment_timestamp,tax_amount)
+            SELECT :org, '-formula', 'ORDER', 'MERCHANT', 1.25, 'INR','CAPTURED','2026-01-01',0
+        """), {"org": first})
+        db.commit()
+    exported = call(analyst, "POST", "/reports/export/transactions?start=2026-01-01&end=2026-01-01")
+    assert exported.status_code == 200
+    assert "'-formula" in exported.text and "9007199254740993.07" in exported.text
+    assert "MERCHANT" not in exported.text and exported.headers["cache-control"] == "no-store"
+    audit = call(auditor, "GET", f"/audit?action=REPORT_EXPORT&actor={actor}&entity=report").json()
+    assert len(audit["items"]) == 1 and audit["items"][0]["record_count"] == 2
+    assert call(other, "GET", "/audit").status_code == 403
+    assert call(auditor, "GET", "/audit?action=REPORT_EXPORT&page=2").json()["items"] == []
+    assert call(analyst, "POST", "/accounts/logout").status_code == 204
+    assert call(analyst, "GET", "/reports").status_code == 401
+
+
+def test_report_ambiguity_and_export_limits(tenants):
+    first, _, (_, analyst), (_, auditor), _, _ = tenants
+    with workspace_session(first) as db:
+        db.add(Settlement(settlement_id="SECOND", payment_id="PAY", merchant_id="MERCHANT", amount=Decimal("5.00"),
+                          currency="INR", settlement_timestamp=datetime.now(UTC)))
+        db.commit()
+    execution = call(analyst, "POST", "/reconciliation-runs")
+    assert execution.status_code == 200, execution.text
+    run = execution.json()["run"]["run_id"]
+    report = call(analyst, "GET", f"/reports?run_id={run}").json()
+    assert report["categories"] == {"ambiguous": 1, "matched": 0, "unmatched": 0, "unreconciled": 0}
+    assert {row["metric"] for row in report["money"]} == {"expected"}
+    with workspace_session(first) as db:
+        db.execute(text("""
+            INSERT INTO payments (organization_id,payment_id,order_id,merchant_id,amount,currency,status,payment_timestamp,tax_amount)
+            SELECT :org,'bulk-'||n,'ORDER','MERCHANT',1,'INR','CAPTURED','2026-01-02',0
+            FROM generate_series(1,1001) AS n
+        """), {"org": first})
+        db.commit()
+    assert call(analyst, "POST", "/reports/export/transactions").status_code == 413
+    event = call(auditor, "GET", "/audit?action=REPORT_EXPORT").json()["items"][0]
+    assert event["record_count"] == 1001 and event["outcome"] == "limit"
+
+
 def test_financial_import_lifecycle_and_isolation(tenants):
     first, _, (actor, analyst), (_, auditor), (_, reviewer), (_, other) = tenants
     assert preview("", "payments", template("payments")).status_code == 401

@@ -47,3 +47,6 @@ The [financial import permission matrix](financial-imports.md#workspace-permissi
 covers transaction browsing, CSV preview and confirmation, and isolated
 synthetic onboarding. The session supplies both organization and actor;
 new import tables apply the same session-bound PostgreSQL policies.
+
+The [reporting permission matrix](reporting.md#permissions-and-audit-coverage)
+defines access to report totals, CSV exports and redacted audit activity.

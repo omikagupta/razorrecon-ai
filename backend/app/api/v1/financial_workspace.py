@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/v1", tags=["Financial workspace"])
 def financial_reader(request: Request, account=Depends(require_account)):
     with workspace_session(account["organization_id"], session_token(request)) as db:
         db.info["actor_id"] = account["id"]
+        db.info["workspace_role"] = account["role"]
         yield db
 
 
@@ -140,8 +141,9 @@ PAYMENT_JOINS = """
     LEFT JOIN financial_imports batch ON (batch.organization_id,batch.id) = (records.organization_id,records.import_id)
     LEFT JOIN payment_taxes t ON (t.organization_id,t.payment_id) = (p.organization_id,p.payment_id)
     LEFT JOIN LATERAL (
-        SELECT status, run_id FROM reconciliation_results r
+        SELECT status, run_id, expected_currency FROM reconciliation_results r
         WHERE (r.organization_id,r.transaction_id) = (p.organization_id,p.payment_id)
+            AND (CAST(:selected_run AS text) IS NULL OR r.run_id=:selected_run)
         ORDER BY r.id DESC LIMIT 1
     ) outcome ON true
 """
@@ -154,13 +156,18 @@ def transactions(
     status: Annotated[str, Query(max_length=30)] = "",
     outcome: Annotated[str, Query(max_length=50)] = "",
     start: date | None = None, end: date | None = None, import_id: UUID | None = None,
+    run_id: Annotated[str | None, Query(max_length=100)] = None,
+    report_scope: bool = False,
 ):
     if start and end and start > end or end == date.max:
         raise HTTPException(422, "Use a valid date range.")
     filters = ["p.organization_id = :org"]
-    args = {"org": db.info["organization_id"], "offset": (page - 1) * 20}
+    args = {"org": db.info["organization_id"], "offset": (page - 1) * 20, "selected_run": run_id}
+    if run_id:
+        filters.append("outcome.run_id IS NOT NULL")
     for value, expression, name in (
-        (currency, "p.currency=:currency", "currency"), (status, "p.status=:status", "status"),
+        (currency, "(CASE WHEN outcome.run_id IS NULL THEN p.currency ELSE outcome.expected_currency END)=:currency"
+         if report_scope else "p.currency=:currency", "currency"), (status, "p.status=:status", "status"),
         (outcome, "outcome.status=:outcome", "outcome"), (start, "p.payment_timestamp>=:start", "start"),
         (end + timedelta(days=1) if end else None, "p.payment_timestamp<:end", "end"),
         (import_id, """EXISTS (SELECT 1 FROM financial_import_records f WHERE f.organization_id=p.organization_id
@@ -183,7 +190,7 @@ def transactions(
 
 @router.get("/transactions/{payment_id}")
 def transaction_detail(payment_id: Annotated[str, Path(max_length=50)], db: Reader):
-    args = {"id": payment_id}
+    args = {"id": payment_id, "selected_run": None}
     payment = rows(db, f"SELECT {PAYMENT_COLUMNS} FROM payments p {PAYMENT_JOINS} WHERE p.payment_id=:id", args)
     if not payment:
         raise HTTPException(404, "Payment was not found.")

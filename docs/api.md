@@ -98,3 +98,14 @@ summary. Unsupported media types return 415, oversized requests return 413,
 and preview throttling returns 429. Foreign batch IDs and payment IDs follow
 the same 404 path as missing records. Filters never select a different tenant.
 See the [CSV field reference](financial-imports.md).
+
+## Reporting and audit
+
+| Method and path | Behavior |
+| --- | --- |
+| GET `/api/v1/reports` | Outcome counts and currency-denominated amounts, filtered by `start`, `end`, `currency` and optional `run_id`. |
+| GET `/api/v1/reports/runs` | The 50 most recent organization runs for report selectors. |
+| POST `/api/v1/reports/export/{overview\|transactions}` | Scoped CSV using the same filters. Exact Origin required, reviewer excluded, 1,000 rows and 256 KiB maximum. |
+| GET `/api/v1/audit` | Owner, admin or auditor access. Filters include `page`, `start`, `end`, `actor`, `action` and `entity`. |
+
+See [reporting semantics and export security](reporting.md).

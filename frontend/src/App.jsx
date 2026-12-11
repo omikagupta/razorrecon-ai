@@ -17,6 +17,8 @@ const TransactionDetail = workspacePage("TransactionDetail");
 const Imports = workspacePage("Imports");
 const ImportDetail = workspacePage("ImportDetail");
 const NewImport = workspacePage("NewImport");
+const Reports = lazy(() => import("./pages/Reports.jsx"));
+const Audit = lazy(() => import("./pages/Audit.jsx"));
 const publicPage = name => lazy(() => import("./pages/PublicPages.jsx").then(module => ({ default: module[name] })));
 const publicRoutes = [["platform", "Platform"], ["solutions", "Solutions"], ["how-it-works", "HowItWorks"],
   ["security", "Security"], ["docs", "Docs"], ["about", "About"], ["contact", "Contact"]]
@@ -65,6 +67,8 @@ export function AppRoutes() {
         <Route path="imports" element={<Imports />} />
         <Route path="imports/new" element={<NewImport />} />
         <Route path="imports/:importId" element={<ImportDetail />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="audit" element={<Audit />} />
       </Route>
       <Route path="/exceptions/*" element={<LegacyWorkspaceRoute />} />
       <Route path="/runs/*" element={<LegacyWorkspaceRoute />} />

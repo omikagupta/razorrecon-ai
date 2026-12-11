@@ -219,6 +219,19 @@ def verify_import(edge, organization):
     assert tax.status_code == 200 and tax.json()["status"] == "ready", tax.text
     saved_tax = edge.post(f"/api/v1/imports/{tax.json()['id']}/confirm", headers=headers)
     assert saved_tax.status_code == 200 and saved_tax.json()["status"] == "committed", saved_tax.text
+    start = time.perf_counter()
+    report = edge.get("/api/v1/reports?start=2026-01-01&end=2026-01-01&currency=INR")
+    report_ms = (time.perf_counter() - start) * 1000
+    assert report.status_code == 200, report.text
+    assert report.json()["categories"]["unreconciled"] == 240
+    start = time.perf_counter()
+    exported = edge.post("/api/v1/reports/export/transactions?start=2026-01-01&end=2026-01-01&currency=INR",
+                         headers={"Origin": ORIGIN})
+    export_ms = (time.perf_counter() - start) * 1000
+    assert exported.status_code == 200 and len(exported.text.splitlines()) == 241
+    events = edge.get("/api/v1/audit?action=REPORT_EXPORT")
+    assert events.status_code == 200 and events.json()["items"][0]["record_count"] == 240, events.text
+    print(f"PASS: 240-payment HTTPS report {report_ms:.1f} ms; CSV {len(exported.content)} bytes in {export_ms:.1f} ms")
     with admin.connect() as db:
         plan = db.execute(text("""
             EXPLAIN (ANALYZE, FORMAT JSON) SELECT payment_id FROM payments

@@ -6,6 +6,8 @@ import {
   ShieldCheck,
   ReceiptText,
   Upload,
+  ChartNoAxesColumn,
+  ClipboardList,
 } from "lucide-react";
 
 const navigation = [
@@ -34,9 +36,13 @@ const navigation = [
     path: "/app/runs",
     icon: History,
   },
+  { name: "Reports", path: "/app/reports", icon: ChartNoAxesColumn },
+  { name: "Audit", path: "/app/audit", icon: ClipboardList },
 ];
 
-function Sidebar({ isOpen = false, onClose, demo }) {
+function Sidebar({ isOpen = false, onClose, demo, role }) {
+  const verifiedRoutes = ["/app/transactions", "/app/imports", "/app/reports", "/app/audit"];
+  const mayAudit = ["owner", "admin", "auditor"].includes(role);
   return (
     <aside className={`sidebar ${isOpen ? "open" : ""}`}>
       <div className="brand">
@@ -53,7 +59,8 @@ function Sidebar({ isOpen = false, onClose, demo }) {
       <nav className="navigation" id="workspace-navigation" aria-label="Workspace navigation">
         <p className="nav-label">OPERATIONS</p>
 
-        {navigation.filter(item => !demo || !["/app/transactions", "/app/imports"].includes(item.path)).map((item) => {
+        {navigation.filter(item => (!demo || !verifiedRoutes.includes(item.path)) &&
+          (mayAudit || item.path !== "/app/audit")).map((item) => {
           const Icon = item.icon;
 
           return (

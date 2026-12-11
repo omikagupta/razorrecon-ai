@@ -4,7 +4,7 @@ const API_BASE_URL =
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-async function request(path, options = {}) {
+async function request(path, options = {}, download = false) {
   const controller = new AbortController();
   const timeout = window.setTimeout(
     () => controller.abort(),
@@ -20,6 +20,7 @@ async function request(path, options = {}) {
         ...options.headers,
       },
     });
+    if (response.ok && download) return await response.blob();
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
@@ -80,6 +81,10 @@ function requiredId(value, label) {
 }
 
 export const getDashboardAnalytics = () => request("/dashboard/summary");
+export const getReports = filters => request("/reports?" + filters);
+export const getReportRuns = () => request("/reports/runs");
+export const getAuditActivity = filters => request("/audit?" + filters);
+export const downloadReport = (kind, filters) => request("/reports/export/" + kind + "?" + filters, { method: "POST" }, true);
 export const importTemplate = kind => `${API_BASE_URL}/imports/templates/${encodeURIComponent(kind)}`;
 export const previewFinancialImport = (kind, file) => request("/imports/preview/" + encodeURIComponent(kind), {
   method: "POST", body: file, headers: { "Content-Type": "text/csv" },

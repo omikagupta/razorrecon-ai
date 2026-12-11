@@ -284,10 +284,10 @@ def persist_reconciliation_results(
                 )
 
             # -------------------------------------------------
-            # CURRENCY MISMATCH
+            # CURRENCY MISMATCH OR AMBIGUOUS SETTLEMENT
             # -------------------------------------------------
 
-            elif result_status == "CURRENCY_MISMATCH":
+            elif result_status in {"CURRENCY_MISMATCH", "DUPLICATE_SETTLEMENT"}:
                 exception_count += 1
 
                 payment_currency = result.get(
@@ -296,22 +296,22 @@ def persist_reconciliation_results(
                 settlement_currency = result.get(
                     "settlement_currency"
                 )
+                reason = (
+                    "Multiple settlement candidates require review."
+                    if result_status == "DUPLICATE_SETTLEMENT"
+                    else f"Payment currency {payment_currency} does not match settlement currency {settlement_currency}."
+                )
 
                 exception = ExceptionRecord(
                     exception_id=(
                         f"EXC_{uuid4().hex[:12].upper()}"
                     ),
                     transaction_id=transaction_id,
-                    exception_type="CURRENCY_MISMATCH",
+                    exception_type=result_status,
                     severity="HIGH",
                     status="OPEN",
                     confidence=confidence,
-                    description=(
-                        f"Payment currency "
-                        f"{payment_currency} does not match "
-                        f"settlement currency "
-                        f"{settlement_currency}."
-                    ),
+                    description=reason,
                     created_at=datetime.now(UTC),
                 )
 
@@ -330,10 +330,7 @@ def persist_reconciliation_results(
                         action="EXCEPTION_CREATED",
                         previous_state=None,
                         new_state="OPEN",
-                        reason=(
-                            "Payment currency differs from "
-                            "settlement currency."
-                        ),
+                        reason=reason,
                         confidence=confidence,
                         created_at=datetime.now(UTC),
                     )

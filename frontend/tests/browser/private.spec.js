@@ -142,3 +142,43 @@ test("private HTTPS CSV wizard, validation, reconciliation and transaction explo
   await page.goto("/app/imports/new");
   await expect(page.getByRole("alert")).toContainText("Permission denied");
 });
+
+test("private HTTPS reporting, CSV download, audit and mobile accessibility", async ({ page }) => {
+  test.setTimeout(90000);
+  const directory = path.resolve("test-results/screenshots");
+  await mkdir(directory, { recursive: true });
+  await page.goto("/login");
+  await signIn(page, process.env.BROWSER_FIXTURE_EMAIL);
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Amounts by currency" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Financial totals by currency" })).toContainText("INR");
+  await page.screenshot({ path: path.join(directory, "reports-desktop.png"), fullPage: true });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export transactions CSV" }).click();
+  expect((await download).suggestedFilename()).toBe("maritime-transactions.csv");
+  await page.getByRole("link", { name: "Audit", exact: true }).click();
+  await page.getByLabel("Action", { exact: true }).selectOption("REPORT_EXPORT");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("table", { name: "Recorded audit events" })).toContainText("Report export");
+  await page.screenshot({ path: path.join(directory, "audit-desktop.png"), fullPage: true });
+  for (const [route, title, name] of [
+    ["/app/reports", "Amounts by currency", "reports"],
+    ["/app/audit?action=REPORT_EXPORT", "Audit activity", "audit"],
+  ]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(route);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+    const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axe.violations.map(issue => issue.id)).toEqual([]);
+    await page.screenshot({ path: path.join(directory, name + "-mobile.png"), fullPage: true });
+  }
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await signIn(page, "reviewer-browser-fixture@example.org");
+  await page.goto("/app/reports");
+  await expect(page.getByText(/Your role can view reports/)).toBeVisible();
+  await page.goto("/app/audit");
+  await expect(page.getByRole("alert")).toContainText("Permission denied");
+});

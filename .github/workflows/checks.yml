@@ -89,5 +89,7 @@ jobs:
           path: |
             frontend/test-results/screenshots/import-*.png
             frontend/test-results/screenshots/transaction-explorer*.png
+            frontend/test-results/screenshots/reports-*.png
+            frontend/test-results/screenshots/audit-*.png
           retention-days: 7
           if-no-files-found: ignore

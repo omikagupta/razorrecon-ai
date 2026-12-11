@@ -107,3 +107,19 @@ payment taxes without rewriting existing financial records.
 The private drill and its screenshot artifacts run in GitHub Actions.
 Public release remains NO-GO. The Vercel and external provider blockers
 from the previous candidate still apply.
+## Reporting and audit candidate
+
+Reports separate live imported components from persisted reconciliation
+results. Historical run counts and amounts use saved outcomes, with
+component totals marked unavailable. Audit activity uses available
+workspace evidence and new append-only export events. See the
+[reporting semantics, export limits and permission matrix](reporting.md).
+
+A private HTTPS drill with 240 synthetic payments measured **26.3 ms**
+for the report query and **28.6 ms** to generate and return a 16,585-byte
+transaction CSV, including its persisted export event. These are local
+measurements from one disposable fixture. Production capacity remains
+unmeasured. The encrypted restore compares all 25 table fingerprints.
+
+Public deployment remains NO-GO. The existing deployment and provider
+verification conditions still apply.

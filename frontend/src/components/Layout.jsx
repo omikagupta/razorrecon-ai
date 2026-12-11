@@ -61,13 +61,14 @@ export default function Layout() {
 
   const { account } = session;
   const [, , section, detail] = location.pathname.split("/");
-  const sectionLabel = { exceptions: "Exceptions", runs: "Reconciliation runs", transactions: "Transactions", imports: "Imports" }[section];
+  const sectionLabel = { exceptions: "Exceptions", runs: "Reconciliation runs", transactions: "Transactions",
+    imports: "Imports", reports: "Reports", audit: "Audit" }[section];
   function close() { setOpenedAt(null); }
   return <div className="app-layout" onKeyDown={event => {
     if (open && event.key === "Escape") { close(); menu.current?.focus(); }
   }}>
     <a href="#workspace-content" className="ml-skip">Skip to content</a>
-    <Sidebar isOpen={open} onClose={close} demo={account.demo} />
+    <Sidebar isOpen={open} onClose={close} demo={account.demo} role={account.role} />
     {open && <button aria-label="Close workspace navigation" className="sidebar-backdrop" onClick={close} />}
     <main className="main-content">
       <header className="topbar">
@@ -84,7 +85,7 @@ export default function Layout() {
           {!account.demo && <Link to="/account" aria-label="Account settings">Account</Link>}</div>
       </header>
       <section className="page-content" id="workspace-content" tabIndex={-1}>
-        <Outlet context={{ canOperate: operations.has(account.role), demo: Boolean(account.demo) }} />
+        <Outlet context={{ canOperate: operations.has(account.role), demo: Boolean(account.demo), role: account.role }} />
       </section>
     </main>
   </div>;
