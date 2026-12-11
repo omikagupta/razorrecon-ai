@@ -194,6 +194,12 @@ test("private HTTPS organization settings, team and isolated switching", async (
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByText("Organization name saved.")).toBeVisible();
   await expect(page.locator(".ml-organization-nav strong")).toHaveText("Synthetic North Operations");
+  const fitsSidebar = await page.locator("#active-organization").evaluate(select => {
+    const bounds = select.getBoundingClientRect();
+    const sidebar = select.closest(".sidebar").getBoundingClientRect();
+    return bounds.left >= sidebar.left && bounds.right <= sidebar.right;
+  });
+  expect(fitsSidebar).toBe(true);
   await page.getByRole("link", { name: "Team", exact: true }).click();
   await expect(page.getByRole("table", { name: "Organization members" })).toBeVisible();
   await expect(page.getByText("Organization renamed", { exact: true })).toBeVisible();

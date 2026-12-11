@@ -198,6 +198,7 @@
 }
 .ml-organization-nav {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .75rem;
   padding: .875rem 1rem;
   border-bottom: 1px solid rgba(183, 216, 207, .22);
@@ -207,6 +208,7 @@
 
 .ml-organization-switcher, .ml-team-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .5rem;
   min-width: 0;
 }
@@ -219,6 +221,15 @@
   background: #fff;
   color: #102b3f;
   padding: .35rem .55rem;
+}
+
+.ml-organization-switcher select {
+  width: 100%;
+  min-width: 0;
+}
+
+.ml-team-actions > button {
+  justify-self: start;
 }
 
 .ml-team-actions form {
