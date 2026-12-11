@@ -15,6 +15,9 @@ services:
     environment:
       ACCOUNT_SMTP_HOST: smtp-capture
       ACCOUNT_SMTP_PORT: "1025"
+      ACCOUNT_SMTP_SECURITY: implicit_tls
+      ACCOUNT_SMTP_USER: ""
+      ACCOUNT_SMTP_PASSWORD: ""
       ACCOUNT_SMTP_FROM: capture@example.org
       ACCOUNT_SMTP_CA_FILE: /tls/ca.crt
     volumes:

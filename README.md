@@ -1178,6 +1178,14 @@ Potential future integrations include:
 
 ## Deployment
 
+Phase 5A prepares an isolated operational rehearsal. See the
+[deployment architecture decision](docs/operational-architecture.md),
+[operations guide](docs/production-deployment.md),
+[backup and recovery runbook](docs/backup-recovery.md), and
+[Vercel owner checklist](docs/vercel-owner-verification.md).
+Public production and merge are gated separately in the
+[release scorecard](docs/release-readiness.md).
+
 A future production architecture could use Kubernetes and managed infrastructure.
 
 ---

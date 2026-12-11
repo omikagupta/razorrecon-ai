@@ -1,4 +1,9 @@
-# Private deployment
+# Deployment and operations
+
+The [architecture decision](operational-architecture.md) records the public
+deployment options and gates. The production template is for an isolated
+rehearsal. Keep the [Vercel owner checks](vercel-owner-verification.md) and
+[recovery runbook](backup-recovery.md) with the operator evidence.
 
 `compose.private.yml` is the deployment-equivalent topology. It runs a single Nginx edge, one FastAPI instance and PostgreSQL 16. The edge publishes only loopback ports 8080 and 8443. The API and PostgreSQL have no host binding. The data network is internal. The test-only `compose.capture.yml` overlay attaches Mailpit on that network and publishes no SMTP or mailbox ports. The default Compose file remains the local development setup.
 
@@ -33,11 +38,113 @@ In production mode startup requires the distinct account and finance DSNs. Each 
 
 ## Edge and SMTP settings
 
+For operational rehearsal use Compose v2.24.4 or later, which supports the
+port-list replacement in [the overlay](../compose.operational.yml). Start with
+a dedicated empty project and an owner-protected environment file. Build and
+retain the reviewed images by SHA and record their digests. Run the configuration check
+without printing interpolated secrets.
+
+```sh
+python scripts/render_operational_edge.py ledger.example.org /secure/nginx-operational.conf
+docker compose --env-file /secure/operations.env -f compose.private.yml -f compose.operational.yml config --quiet
+```
+
+In that file set `PUBLIC_DOMAIN` to the exact hostname rendered in Nginx and
+`OPERATIONAL_NGINX_CONFIG` to the matching absolute path. Set
+`PRIVATE_TLS_DIR` to a secure directory with `server.crt` (leaf and full
+chain) and `server.key` readable by container UID 101. Populate distinct
+database passwords as shown in the private env example. Only the edge
+publishes ports. Leave `EDGE_BIND_IP` at the default `127.0.0.1` in rehearsal.
+The overlay maps host 80/443 to non-root listeners 8080/8443, uses one exact
+HTTPS account and CORS origin, and retains the existing forwarding, limits,
+headers and internal metrics policy. It applies bounded Docker local logging
+and restarts only the three long-lived services. There is no WebSocket route.
+
+Before any separately approved public cutover, verify DNS ownership, use
+DNS-01 with a narrowly scoped issuer credential and confirm the certificate
+chain and hostname with a clean client. Publish only the target address and
+omit IPv6 until tested. Approve the concrete bind address and network/provider
+firewall rules. Docker-published ports can bypass a host-only firewall that
+filters only INPUT. Permit 80/443 at the upstream firewall and restrict
+management access separately. Connect directly to Nginx for this topology.
+Adding a CDN or another proxy requires a reviewed trust and client identity
+change, including rejection of spoofed forwarding headers. Keep liveness and
+readiness on the existing routes and keep `/internal/metrics` private.
+
+Run issuer renewal dry runs separately. Update the leaf and key together,
+validate with `nginx -t`, then recreate the edge to pick up the bind-mounted
+files and check the live fingerprint and expiry. Renew before 21 days remain
+and page if renewal fails or expiry reaches 14 days. Retain the last verified
+valid certificate for rollback until the replacement is confirmed. No public
+issuance, renewal, DNS or ingress check has been performed.
+
 The edge uses TLS 1.2/1.3, an HTTP-to-HTTPS redirect, HSTS, content security headers, 16 KiB request bodies, a 5-second header/body inactivity limit, and bounded upstream connect, send and read timeouts. It throttles the global endpoint set, individual IPs, and the account endpoint group. Account mutations require the exact configured Origin. Cookies are Secure, HttpOnly, SameSite=Lax and host-only in this environment.
 
 Use one edge. Its short-window counters are local to that edge process. Account attempt counters are shared in PostgreSQL and survive API restarts. Running independent edges would multiply their ingress capacity and is outside this topology. Before scaling ingress, put a shared limiter in front of the replicas and validate source address handling. The current design assumes one trusted edge and no additional forwarding hops.
 
-For an external provider, set `ACCOUNT_SMTP_HOST`, `ACCOUNT_SMTP_PORT`, `ACCOUNT_SMTP_FROM`, and provider credentials using the deployment secret store. The adapter uses implicit TLS. Set `ACCOUNT_SMTP_CA_FILE` only for an explicitly trusted private CA. Use an approved sender and independently verify provider failure handling and delivered registration and reset links. Mailpit confirms local TLS transport and lifecycle only. Delivery is best-effort with a five-second socket timeout. A durable transactional outbox is deferred. A future outbox should use per-challenge deduplication, encrypted payloads, expiration, bounded retry with backoff and terminal failure visibility. SMTP disconnects can leave delivery ambiguous, so immediate blind retry risks duplicate messages.
+For an external relay use `ACCOUNT_SMTP_HOST`, `ACCOUNT_SMTP_FROM`,
+`ACCOUNT_SMTP_USER`, and `ACCOUNT_SMTP_PORT`. Choose
+`ACCOUNT_SMTP_SECURITY=implicit_tls` (normally 465) or
+`ACCOUNT_SMTP_SECURITY=starttls` (normally 587). STARTTLS is mandatory when
+selected. Authentication and message transmission follow verified TLS 1.2
+or newer. Use the system trust store for a public relay. The private capture
+overlay explicitly mounts a disposable CA. A custom trust store requires a
+reviewed read-only mount and `ACCOUNT_SMTP_CA_FILE` pointing to it.
+
+Set `ACCOUNT_SMTP_SECRET_FILE` for the operational overlay. Compose mounts
+it as `/run/secrets/account_smtp_password`, which must be readable by UID
+10001. Local Compose bind secrets take their permissions from the host file.
+Use owner-restricted storage and grant just the container identity read
+access. Set database URLs through the protected environment file and
+restrict Docker daemon access. The backend rejects inconsistent credentials
+and mismatched origin configuration without printing supplied secrets.
+
+The mail worker uses one attempt per challenge with a five-second socket
+timeout per blocking operation. It emits fixed `account_email_smtp_accepted`
+or `account_email_delivery_failed` events without recipients, links or relay
+errors. Relay acceptance is distinct from inbox delivery. An ambiguous
+disconnect fails safely without automatic retries. An interrupted worker may
+lose a pending send. The challenge is hashed in storage, time-limited, and
+consumable once. A user can request a fresh challenge subject to the existing
+rate limit and neutral response. No durable outbox is enabled.
+
+Before promotion, verify approved sender, SPF, DKIM and DMARC alignment,
+relay TLS and SMTP authentication. Use only owner-controlled test inboxes
+and separately authorized sends. Observe registration, recovery and
+invitation receipt, check links use the approved HTTPS origin, then check
+expiry, replay rejection and session revocation. Validate activity timestamps
+and delivery outcomes in the provider console without storing tokens.
+Exercise a rejected test send and confirm redacted operational logs. Public
+relay delivery and inbox receipt are **UNVERIFIED**.
+
+## Start, stop and observe
+
+Use one API worker. Each runtime role pool permits four steady connections
+and two overflow connections with a three-second pool wait and connect
+timeout. Budget up to 12 API database connections plus provisioning,
+migrations, backup, monitoring and admin headroom. Check PostgreSQL
+`max_connections` and measure actual pool usage before changing workers.
+
+Before first startup verify the project, volume, target database and
+reviewed images. Provision database roles after PostgreSQL health, then run
+the one-shot migrator and grants. The API waits for their successful
+completion and the edge waits for API readiness. For an upgrade take a
+verified encrypted backup, stop the edge and API, run the migrator once with
+the intended elevated DSN, verify grants and the forward revision, then
+recreate runtime and check readiness before reopening the edge. Do not rerun
+bootstrap as a routine migration or use the development Compose defaults.
+For emergency containment stop the edge first and preserve database volumes.
+Uvicorn gets 20 seconds to drain within a 30-second Compose stop grace.
+
+Alert on repeated readiness failures, rising 5xx, abnormal 429 rates,
+SMTP failure bursts, PostgreSQL disk pressure, restarts, certificate expiry
+and stale verified backups. For readiness failures check the migration
+status and each restricted DSN from the internal network. For rate alerts
+compare the edge and database account windows and sample proxy attribution.
+For relay issues check provider status and secret/CA configuration without
+raising SMTP debug verbosity. For disk pressure stop uploads if necessary
+and preserve financial volumes. Restore from a separate instance as
+described in the [recovery runbook](backup-recovery.md).
 
 ## Backup, restore and application rollback
 

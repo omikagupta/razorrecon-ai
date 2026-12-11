@@ -1,12 +1,15 @@
 """Start, verify and remove a disposable private Compose deployment."""
 
 import json
+from hashlib import file_digest
 import os
 import secrets
 import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+from render_operational_edge import render
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "razorrecon-private-verify"
@@ -24,7 +27,7 @@ def docker(*args, env=None, capture=False, check=True):
     )
 
 
-def tool(env, directory, host, user, secret_key, *args):
+def tool(env, directory, host, user, secret_key, *args, check=True, capture=False):
     return docker(
         "run", "--rm", "--network", f"{PROJECT}_data", "-v", f"{directory}:/work",
         "-v", f"{ROOT / 'docker' / 'private'}:/ops:ro",
@@ -32,7 +35,7 @@ def tool(env, directory, host, user, secret_key, *args):
         "-e", "POSTGRES_DB", "-e", "BACKUP_PASSPHRASE_FILE",
         *[argument for key in ("DB_MIGRATION_PASSWORD", "DB_ACCOUNT_PASSWORD",
                                "DB_FINANCE_PASSWORD", "DB_BACKUP_PASSWORD") for argument in ("-e", key)],
-        TOOLS, *args,
+        TOOLS, *args, check=check, capture=capture,
         env={**env, "PGHOST": host, "PGUSER": user, "PGPASSWORD": env[secret_key],
              "PGDATABASE": "razorrecon", "POSTGRES_DB": "razorrecon",
              "BACKUP_PASSPHRASE_FILE": "/work/backup.pass"},
@@ -50,6 +53,43 @@ def verify_ports(env):
         else:
             assert not bindings, f"{service} unexpectedly publishes a port"
     print("PASS: only the edge publishes ports, both on loopback", flush=True)
+
+
+def verify_operational_template(env, directory):
+    config = directory / "operational-nginx.conf"
+    config.write_text(render("razorrecon.test"), encoding="utf-8", newline="\n")
+    operational_env = {
+        **env, "PUBLIC_DOMAIN": "razorrecon.test", "EDGE_BIND_IP": "127.0.0.1",
+        "OPERATIONAL_NGINX_CONFIG": config.as_posix(),
+        "ACCOUNT_SMTP_HOST": "smtp-capture", "ACCOUNT_SMTP_FROM": "capture@example.org",
+        "ACCOUNT_SMTP_USER": "verification-only",
+        "ACCOUNT_SMTP_SECRET_FILE": (directory / "backup.pass").as_posix(),
+    }
+    files = ("compose", "-p", PROJECT, "-f", "compose.private.yml", "-f", "compose.operational.yml")
+    result = docker(*files, "config", "--format", "json", env=operational_env, capture=True)
+    services = json.loads(result.stdout)["services"]
+    assert all(not service.get("ports") for name, service in services.items() if name != "edge")
+    ports = services["edge"]["ports"]
+    assert {(port["host_ip"], str(port["published"]), port["target"]) for port in ports} == {
+        ("127.0.0.1", "80", 8080), ("127.0.0.1", "443", 8443),
+    }
+    assert services["backend"]["environment"]["ACCOUNT_ORIGIN"] == "https://razorrecon.test"
+    assert services["backend"]["environment"]["ACCOUNT_SMTP_PASSWORD"] == ""
+    docker("run", "--rm", "--network", f"{PROJECT}_edge", "--user", "101:101",
+           "--read-only", "--tmpfs", "/tmp", "--entrypoint", "nginx",
+           *[argument for mount in services["edge"]["volumes"]
+             for argument in ("-v", f"{mount['source']}:{mount['target']}:ro")],
+           services["edge"]["image"], "-t", "-c", "/etc/nginx/private-nginx.conf", env=operational_env)
+    print("PASS: operational edge configuration syntax, exact origin and loopback publication plan", flush=True)
+
+
+def observe_services(env):
+    service_names = ("edge", "backend", "postgres")
+    service_ids = [docker(*COMPOSE, "ps", "-q", name, env=env, capture=True).stdout.strip()
+                   for name in service_names]
+    snapshot = docker("stats", "--no-stream", "--format", "{{.MemUsage}}", *service_ids, capture=True)
+    for service, usage in zip(service_names, snapshot.stdout.splitlines(), strict=True):
+        print(f"RESOURCE: {service} Docker memory after synthetic workflow: {usage}", flush=True)
 
 
 def start_restore(env):
@@ -70,6 +110,7 @@ def verify_telemetry(env):
     event_log = docker(*COMPOSE, "logs", "--no-color", "edge", "backend", env=env, capture=True).stdout
     assert '"event":"edge_request"' in event_log
     assert '"event": "request_completed"' in event_log
+    assert "account_email_smtp_accepted" in event_log
     assert all(marker not in event_log for marker in (
         "#token=", "__Host-razorrecon_session=", "synthetic deployment verification password",
         "benchmark-pay-0", "benchmark-merchant",
@@ -126,16 +167,29 @@ def main():
                        env=env, check=False)
                 startup.check_returncode()
             verify_ports(env)
+            verify_operational_template(env, directory)
             docker(*COMPOSE, "run", "--rm", "verify", env=env)
             verify_telemetry(env)
+            observe_services(env)
             tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                  "bash", "/ops/backup.sh", "/work/financial.gpg")
+            with (directory / "financial.gpg").open("rb") as archive:
+                digest = file_digest(archive, "sha256").digest()
+            duplicate = tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
+                             "bash", "/ops/backup.sh", "/work/financial.gpg", check=False, capture=True)
+            assert duplicate.returncode and "File exists" in duplicate.stderr
+            with (directory / "financial.gpg").open("rb") as archive:
+                assert file_digest(archive, "sha256").digest() == digest
             start_restore(env)
             tool(env, directory, "restore-db", "postgres", "DB_BOOTSTRAP_PASSWORD",
                  "psql", "-X", "-f", "/ops/provision.sql")
             restore_start = time.monotonic()
             tool(env, directory, "restore-db", "razorrecon_migrator", "DB_MIGRATION_PASSWORD",
                  "bash", "/ops/restore.sh", "/work/financial.gpg")
+            occupied = tool(env, directory, "restore-db", "razorrecon_migrator", "DB_MIGRATION_PASSWORD",
+                            "bash", "/ops/restore.sh", "/work/financial.gpg", check=False, capture=True)
+            assert occupied.returncode and "Restore requires an empty" in occupied.stderr
+            print("PASS: backup overwrite and nonempty restore target refused", flush=True)
             tool(env, directory, "restore-db", "razorrecon_migrator", "DB_MIGRATION_PASSWORD",
                  "psql", "-X", "-f", "/ops/grants.sql")
             docker(*COMPOSE, "run", "--rm", "verify", "python", "/verification/restore_check.py", env=env)

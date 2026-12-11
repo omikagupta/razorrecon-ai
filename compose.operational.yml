@@ -1,0 +1,36 @@
+# Overlay for compose.private.yml. A rehearsal remains loopback-bound by default.
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *runtime
+    stop_grace_period: 60s
+  backend:
+    <<: *runtime
+    environment:
+      ACCOUNT_ORIGIN: https://${PUBLIC_DOMAIN:?Render the operational edge configuration first}
+      CORS_ORIGINS: https://${PUBLIC_DOMAIN:?}
+      ACCOUNT_SMTP_HOST: ${ACCOUNT_SMTP_HOST:?Configure an approved SMTP relay}
+      ACCOUNT_SMTP_FROM: ${ACCOUNT_SMTP_FROM:?}
+      ACCOUNT_SMTP_USER: ${ACCOUNT_SMTP_USER:?}
+      ACCOUNT_SMTP_PASSWORD: ""
+      ACCOUNT_SMTP_PASSWORD_FILE: /run/secrets/account_smtp_password
+    secrets: [account_smtp_password]
+  edge:
+    <<: *runtime
+    stop_grace_period: 30s
+    volumes:
+      - ${OPERATIONAL_NGINX_CONFIG:?Render the operational edge configuration first}:/etc/nginx/private-nginx.conf:ro
+    ports: !override
+      - "${EDGE_BIND_IP:-127.0.0.1}:80:8080"
+      - "${EDGE_BIND_IP:-127.0.0.1}:443:8443"
+
+secrets:
+  account_smtp_password:
+    file: ${ACCOUNT_SMTP_SECRET_FILE:?Supply a protected SMTP password file}

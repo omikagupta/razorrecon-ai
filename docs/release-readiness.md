@@ -1,5 +1,43 @@
 # Release readiness
 
+## Phase 5A operations candidate
+
+| Gate | Verdict |
+| --- | --- |
+| Private synthetic evaluation | **GO** for the existing loopback topology |
+| Isolated deployment rehearsal | **GO** for disposable Compose services and the operational configuration checks |
+| Merge to main | **NO-GO** pending project-wide owner verification |
+| Static public demonstration | **NO-GO** pending a reviewed static-only artifact, provider checks and owner authorization |
+| Full-stack public production | **NO-GO** pending all external checks and owner authorization |
+
+| Control | Evidence or remaining severity |
+| --- | --- |
+| Identity, invitations, cookies, workspace RLS and role isolation | TLS capture/HTTPS drill and PostgreSQL regressions. Runtime pool cap is 12 connections for one worker. External inbox delivery is **high**, pending independent verification. |
+| Financial input/output and AI | 16 KiB general and 128 KiB CSV preview limits retained. Import, export, review and deterministic investigation included in the private suite. The operational template leaves external AI off. Live quality and billing are unmeasured and block enabling the provider. |
+| Ingress | Rehearsal binds loopback and tests the rendered Nginx configuration, forwarded identity and account throttles. Public ingress, renewal, and independent abuse controls remain **high**. |
+| Recovery | Encrypted restore verifies identity and ledger fingerprints on a separate PostgreSQL 16 target. Independent off-host retrieval, key custody and cutover remain **critical**. |
+| Supply chain | Checks runs PostgreSQL migrations/tests, offline scoring, frontend lint, npm audit/build and browser coverage. Pin reviewed images by digest for an actual release and independently scan the runtime images and Python dependencies. |
+| Deployment triggers | Root, frontend and backend branch guards are intact. Project-wide Vercel policy and historical URL exposure are **critical**, pending the [owner checklist](vercel-owner-verification.md). |
+
+Local post-workflow Docker memory observed on a disposable synthetic run
+was 3.715 MiB for Nginx, 79.75 MiB for the API and 86.89 MiB for PostgreSQL.
+These are snapshots, including neither host overhead nor peak memory. The
+[ADR](operational-architecture.md) uses a 2 vCPU / 2–4 GiB starting estimate
+and separately priced off-host storage. See [operations](production-deployment.md)
+for startup, alerts, email and TLS, and [recovery](backup-recovery.md) for
+retention and the RPO/RTO goals.
+
+### Phase 5A verification commands
+
+| Command | Result |
+| --- | --- |
+| `PRIVATE_BROWSER_CHECKS=1 python scripts/verify_private_deployment.py` | Local operational overlay config and Nginx syntax passed. Loopback HTTPS, TLS SMTP capture, restricted roles and redacted logs passed. Four browser tests passed. Encrypted restore matched 28 table fingerprints, two organizations and the migrated schema in 6.1 s. |
+| `python tests/verify_tenant_migration.py` after legacy fixture seed, then `python -m pytest -p no:cacheprovider --tb=short` | PostgreSQL 16 migration round trip preserved legacy fingerprints and an account session. 212 tests passed with 11 deprecation warnings. |
+| `python scripts/evaluate_investigations.py` | Offline synthetic evaluation passed 32 labelled cases and rejected all 108 expanded adversarial fixtures. Zero external provider calls. |
+| Frontend Checks `npm run lint`, `npm test`, `npm run build`, `npm audit --audit-level=high`, `npm run test:e2e` | Exact-head test and browser evidence published by GitHub Actions. |
+
+## Earlier private evaluation evidence
+
 Phase 4B adds an [investigation evaluation report](ai-evaluation.md). The
 offline corpus passed 32 labelled cases, rejected all 108 additional adversarial
 responses and made zero provider calls. The local PostgreSQL 16 suite passed

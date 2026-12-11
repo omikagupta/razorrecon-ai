@@ -1,0 +1,16 @@
+# Vercel owner verification
+
+**Project-wide deployment policy and historical reachability are UNVERIFIED.** Historical GitHub records identified production and preview deployments for `razorrecon-ai` and `razorrecon-frontend`. Repository inspection found a single Checks workflow, no tracked hook or publish step, and branch-specific suppression of `codex/phase-0-security-foundations` in root, frontend and backend `vercel.json`. Those settings do not establish what happens on `main`. No provider settings or deployments were modified.
+
+Complete this evidence checklist for each of those two projects and any other linked project using this repository. Keep the record private and redact hook URLs, bypass tokens and secret values.
+
+| Screen or control | Evidence to record before considering merge |
+| --- | --- |
+| Team project inventory and **Settings → Git** | Correct team, project, repository, Git connection, effective root, install/build overrides. For a paused RazorRecon-only project, verify Git is disconnected. If a shared project must retain Git, the owner must verify explicit `main` and preview suppression for this repo, document affected branches and keep unrelated deployments intact. [Git configuration](https://vercel.com/docs/project-configuration/git-configuration) |
+| **Environments → Production / Preview / Custom** | Record production branch tracking, preview and custom branch eligibility, environment variable names and scopes, any external API base, redirects and rewrites. Verify a merge to `main` cannot build either a production or preview deployment. [Git integration](https://vercel.com/docs/git) |
+| **Settings → Git → Deploy Hooks**, GitHub Apps and external schedules | Record each relevant hook's target branch and callers, provider API/CLI automation, GitHub installed App repository access, webhooks, environment gates and external scheduled jobs. Verify callers are paused or exclude RazorRecon and `main`. A hook URL is a credential. [Deploy hooks](https://vercel.com/docs/deploy-hooks) |
+| **Domains** and **Deployments** | Inventory exact custom domains, project aliases, generated production and preview URLs, including older deployments and API aliases. Record intended exposure, deployed SHA and disposition per URL. Git disconnection leaves historical deployments in place. |
+| **Deployment Protection** | For each URL class check production coverage, exception domains, share links and automation bypasses. Using a clean browser with no Vercel session, verify the owner-approved URLs that must be private require authentication or are unserved. Test safe read-only routes only and avoid account mutations on historical deployments. Standard Protection can leave the production domain public. [Deployment protection](https://vercel.com/docs/deployment-protection) |
+| GitHub branch rules and review | Re-read the base and exact PR head, verify all three Checks jobs and review whether enforcement is enabled. After a separately authorized merge, watch both projects for new builds, cancel or contain unintended exposure before a revert, and recheck historical URLs. A revert is another push. |
+
+This checklist is evidence collection for the repository owner. PR #1 stays draft and unmerged while the merge gate is open.

@@ -4,10 +4,15 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
 
 
+runtime_pool = dict(pool_size=4, max_overflow=2, pool_timeout=3, connect_args={"connect_timeout": 3})
+if settings.app_env != "production":
+    runtime_pool = {}
+
 engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
     hide_parameters=True,
+    **runtime_pool,
 )
 
 SessionLocal = sessionmaker(
@@ -18,7 +23,7 @@ SessionLocal = sessionmaker(
 
 WorkspaceSessionLocal = (
     sessionmaker(
-        bind=create_engine(settings.workspace_database_url, pool_pre_ping=True, hide_parameters=True),
+        bind=create_engine(settings.workspace_database_url, pool_pre_ping=True, hide_parameters=True, **runtime_pool),
         autoflush=False,
     )
     if settings.workspace_database_url else SessionLocal

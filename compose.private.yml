@@ -58,11 +58,13 @@ services:
       CORS_ORIGINS: https://razorrecon.test:8443
       ACCOUNT_SMTP_HOST: ${ACCOUNT_SMTP_HOST:-}
       ACCOUNT_SMTP_PORT: ${ACCOUNT_SMTP_PORT:-465}
+      ACCOUNT_SMTP_SECURITY: ${ACCOUNT_SMTP_SECURITY:-implicit_tls}
       ACCOUNT_SMTP_FROM: ${ACCOUNT_SMTP_FROM:-}
       ACCOUNT_SMTP_USER: ${ACCOUNT_SMTP_USER:-}
       ACCOUNT_SMTP_PASSWORD: ${ACCOUNT_SMTP_PASSWORD:-}
       ACCOUNT_SMTP_CA_FILE: ${ACCOUNT_SMTP_CA_FILE:-}
-    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --forwarded-allow-ips, "198.19.81.10", --no-access-log, --timeout-keep-alive, "5"]
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --proxy-headers, --forwarded-allow-ips, "198.19.81.10", --no-access-log, --timeout-keep-alive, "5", --timeout-graceful-shutdown, "20"]
+    stop_grace_period: 30s
     user: "10001:10001"
     security_opt: [no-new-privileges:true]
     read_only: true

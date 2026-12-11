@@ -111,23 +111,34 @@ def rate_limit(db: Session, request: Request, action: str, email: str | None = N
 
 
 def deliver_challenge(email: str, path: str, token: str):
-    message = EmailMessage()
-    message["From"] = settings.account_smtp_from
-    message["To"] = email
-    message["Subject"] = "RazorRecon account request"
-    message.set_content(
-        f"Continue your request at {settings.account_origin}/{path}#token={token}\n"
-        "If you did not request this email, you can ignore it."
-    )
+    accepted = False
     try:
-        with smtplib.SMTP_SSL(
-            settings.account_smtp_host, settings.account_smtp_port,
-            timeout=5, context=ssl.create_default_context(cafile=settings.account_smtp_ca_file or None),
-        ) as mail:
+        message = EmailMessage()
+        message["From"] = settings.account_smtp_from
+        message["To"] = email
+        message["Subject"] = "RazorRecon account request"
+        message.set_content(
+            f"Continue your request at {settings.account_origin}/{path}#token={token}\n"
+            "If you did not request this email, you can ignore it."
+        )
+        context = ssl.create_default_context(cafile=settings.account_smtp_ca_file or None)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        host, port = settings.account_smtp_host, settings.account_smtp_port
+        starttls = settings.account_smtp_security == "starttls"
+        transport = (smtplib.SMTP(host, port, timeout=5) if starttls
+                     else smtplib.SMTP_SSL(host, port, timeout=5, context=context))
+        with transport as mail:
+            if starttls:
+                mail.starttls(context=context)
             if settings.account_smtp_user:
                 mail.login(settings.account_smtp_user, settings.account_smtp_password.get_secret_value())
-            mail.send_message(message)
-    except (OSError, smtplib.SMTPException):
+            accepted = not mail.send_message(message)
+    except (OSError, ValueError):
+        # A failed QUIT after DATA acceptance does not undo relay acceptance.
+        pass
+    if accepted:
+        logger.info("account_email_smtp_accepted")
+    else:
         logger.warning("account_email_delivery_failed")
 
 
