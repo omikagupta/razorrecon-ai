@@ -49,3 +49,19 @@ if __name__ == "__main__":
     restored = fingerprints(os.environ["VERIFY_RESTORE_DSN"])
     assert restored == original, [table for table in original if original[table] != restored[table]]
     print(f"PASS: encrypted restore matched {len(original)} table fingerprints, two organizations and the migrated schema")
+    privilege_queries = (
+        """SELECT table_name, grantee, privilege_type FROM information_schema.role_table_grants
+           WHERE table_schema = 'public' AND grantee IN ('razorrecon_workspace','razorrecon_account')""",
+        """SELECT table_name, column_name, grantee, privilege_type FROM information_schema.role_column_grants
+           WHERE table_schema = 'public' AND grantee IN ('razorrecon_workspace','razorrecon_account')""",
+        """SELECT object_name, grantee, privilege_type FROM information_schema.usage_privileges
+           WHERE object_schema = 'public' AND grantee = 'razorrecon_workspace'""",
+        """SELECT routine_name, grantee, privilege_type FROM information_schema.routine_privileges
+           WHERE routine_schema = 'public' AND grantee IN ('PUBLIC','razorrecon_workspace','razorrecon_account')""",
+    )
+    source = create_engine(os.environ["VERIFY_MIGRATION_DSN"], hide_parameters=True)
+    recovery = create_engine(os.environ["VERIFY_RESTORE_DSN"], hide_parameters=True)
+    with source.connect() as before, recovery.connect() as after:
+        for query in privilege_queries:
+            assert set(before.execute(text(query))) == set(after.execute(text(query))), "Restore ACL mismatch."
+    print("PASS: restore preserved runtime grants and function restrictions")

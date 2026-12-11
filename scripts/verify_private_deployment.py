@@ -26,7 +26,7 @@ def docker(*args, env=None, capture=False, check=True):
     )
 
 
-def tool(env, directory, host, user, secret_key, *args, check=True, capture=False):
+def tool(env, directory, host, user, secret_key, *args, check=True, capture=False, database="razorrecon"):
     return docker(
         "run", "--rm", "--network", f"{PROJECT}_data", "-v", f"{directory}:/work",
         "-v", f"{ROOT / 'docker' / 'private'}:/ops:ro",
@@ -37,7 +37,7 @@ def tool(env, directory, host, user, secret_key, *args, check=True, capture=Fals
           for argument in ("-e", key)],
         TOOLS, *args, check=check, capture=capture,
         env={**env, "PGHOST": host, "PGUSER": user, "PGPASSWORD": env[secret_key],
-             "PGDATABASE": "razorrecon", "POSTGRES_DB": "razorrecon",
+             "PGDATABASE": database, "POSTGRES_DB": "razorrecon",
              "BACKUP_PASSPHRASE_FILE": "/work/backup.pass"},
     )
 
@@ -92,31 +92,32 @@ def observe_services(env):
         print(f"RESOURCE: {service} Docker memory after synthetic workflow: {usage}", flush=True)
 
 
-def verify_hosted_image(env):
+def verify_hosted_image(env, directory):
     image = f"{PROJECT}-hosted:local"
     name = f"{PROJECT}-hosted"
     if docker("inspect", name, capture=True, check=False).returncode == 0:
         raise RuntimeError("Hosted verification container already exists.")
     docker("build", "-f", "docker/render.Dockerfile", "-t", image, ".")
+    invalid = docker("run", "--rm", "--network", "none", image, capture=True, check=False)
+    assert invalid.returncode and "Invalid hosted configuration" in invalid.stderr
+    tls_endpoint = "@fixture-db.neon.tech/razorrecon?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt"
     hosted_env = {
         "PORT": "10000", "RENDER_EXTERNAL_HOSTNAME": "fixture.onrender.com",
         "ACCOUNT_ORIGIN": "https://fixture.onrender.com", "CORS_ORIGINS": "https://fixture.onrender.com",
         "ACCOUNT_SMTP_SECURITY": "starttls", "ACCOUNT_SMTP_PORT": "2525", "ACCOUNT_SMTP_HOST": "smtp-capture",
         "ACCOUNT_SMTP_USER": "fixture", "ACCOUNT_SMTP_PASSWORD": "fixture-only", "ACCOUNT_SMTP_FROM": "fixture@example.org",
         "DATABASE_URL": "postgresql+psycopg2://razorrecon_account:"
-                        + env["DB_ACCOUNT_PASSWORD"] + "@postgres/razorrecon",
+                        + env["DB_ACCOUNT_PASSWORD"] + tls_endpoint,
         "WORKSPACE_DATABASE_URL": "postgresql+psycopg2://razorrecon_finance:"
-                                  + env["DB_FINANCE_PASSWORD"] + "@postgres/razorrecon",
+                                  + env["DB_FINANCE_PASSWORD"] + tls_endpoint,
     }
     try:
-        # The local PostgreSQL fixture substitutes the hosted TLS endpoint. The
-        # immutable image retains its production DSN validator and entrypoint.
         docker("run", "-d", "--rm", "--name", name, "--network", f"{PROJECT}_data",
-               "--memory", "512m", "--entrypoint", "tini",
+               "--memory", "512m",
+               "-v", f"{directory / 'ca.crt'}:/etc/ssl/certs/ca-certificates.crt:ro",
                "-v", f"{ROOT / 'tests' / 'deployment' / 'hosted_probe.py'}:/tmp/probe.py:ro",
                *[item for key in hosted_env for item in ("-e", key)],
-               image, "--", "python", "-c",
-               "import run; run.validate_database = lambda env: None; raise SystemExit(run.serve())",
+               image,
                env={**env, **hosted_env})
         docker("exec", name, "python", "/tmp/probe.py")
         memory = docker("stats", "--no-stream", "--format", "{{.MemUsage}}", name, capture=True).stdout.strip()
@@ -125,10 +126,16 @@ def verify_hosted_image(env):
         docker("stop", "-t", "30", name, capture=True, check=False)
 
 
-def start_restore(env):
+def start_restore(env, directory):
     docker(
         "run", "-d", "--rm", "--name", RESTORE, "--network", f"{PROJECT}_data",
-        "--network-alias", "restore-db", "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_DB", "postgres:16",
+        "--network-alias", "restore-db", "--network-alias", "fixture-db.neon.tech",
+        "-v", f"{directory / 'postgres.crt'}:/fixture/server.crt:ro",
+        "-v", f"{directory / 'postgres.key'}:/fixture/server.key:ro",
+        "-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_DB", "--entrypoint", "sh", "postgres:16",
+        "-ec", "install -o postgres -g postgres -m 600 /fixture/server.key /tmp/postgres.key; "
+        "exec docker-entrypoint.sh postgres -c ssl=on "
+        "-c ssl_cert_file=/fixture/server.crt -c ssl_key_file=/tmp/postgres.key",
         env={**env, "POSTGRES_PASSWORD": env["DB_BOOTSTRAP_PASSWORD"], "POSTGRES_DB": "razorrecon"},
     )
     for _ in range(30):
@@ -204,8 +211,6 @@ def main():
             docker(*COMPOSE, "run", "--rm", "verify", env=env)
             verify_telemetry(env)
             observe_services(env)
-            if env.get("VERIFY_HOSTED_IMAGE") == "1":
-                verify_hosted_image(env)
             tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                  "bash", "/ops/backup.sh", "/work/financial.gpg")
             checksum = ("sha256sum", "/work/financial.gpg")
@@ -216,7 +221,7 @@ def main():
             assert duplicate.returncode and "File exists" in duplicate.stderr
             assert tool(env, directory, "postgres", "razorrecon_backup", "DB_BACKUP_PASSWORD",
                         *checksum, capture=True).stdout == digest
-            start_restore(env)
+            start_restore(env, directory)
             managed_owner = directory / "managed-owner.sql"
             managed_owner.write_text(
                 "\\set ON_ERROR_STOP on\n"
@@ -227,6 +232,10 @@ def main():
             )
             tool(env, directory, "restore-db", "postgres", "DB_BOOTSTRAP_PASSWORD",
                  "psql", "-X", "-f", "/work/managed-owner.sql")
+            wrong_db = tool(env, directory, "restore-db", "rr_fixture_owner", "DB_MANAGED_OWNER_PASSWORD",
+                            "psql", "-X", "-f", "/ops/provision.sql", check=False, capture=True,
+                            database="postgres")
+            assert wrong_db.returncode and "Connected database does not match POSTGRES_DB" in wrong_db.stderr
             tool(env, directory, "restore-db", "rr_fixture_owner", "DB_MANAGED_OWNER_PASSWORD",
                  "psql", "-X", "-f", "/ops/provision.sql")
             print("PASS: non-superuser database owner provisioned restricted restore roles", flush=True)
@@ -242,6 +251,8 @@ def main():
             docker(*COMPOSE, "run", "--rm", "verify", "python", "/verification/restore_check.py", env=env)
             print(f"Restore and fingerprint verification took {time.monotonic() - restore_start:.1f}s "
                   "for this disposable fixture.", flush=True)
+            if env.get("VERIFY_HOSTED_IMAGE") == "1":
+                verify_hosted_image(env, directory)
             if env.get("PRIVATE_BROWSER_CHECKS") == "1":
                 verify_browser(env)
         finally:

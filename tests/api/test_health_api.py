@@ -87,3 +87,18 @@ def test_readiness_check_database_unhealthy(mock_connect):
 
     assert data["status"] == "not_ready"
     assert data["database"] == "unhealthy"
+
+
+@patch("app.main.engine.connect")
+def test_production_readiness_rejects_missing_account_schema(mock_connect, monkeypatch):
+    from app.main import settings
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    connection = mock_connect.return_value.__enter__.return_value
+    connection.execute.side_effect = RuntimeError("Missing relation")
+
+    assert client.get("/api/v1/health/live").status_code == 200
+    response = client.get("/api/v1/health/ready")
+    assert response.status_code == 503
+    assert "Missing relation" not in response.text
+    assert "public.account_sessions" in str(connection.execute.call_args.args[0])

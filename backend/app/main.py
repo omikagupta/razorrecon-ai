@@ -180,15 +180,19 @@ def readiness_check(response: Response):
     """
     Readiness check.
 
-    The application is ready only when the database
-    connection is available.
+    Check database connectivity and the schema visible to the runtime roles.
     """
     try:
         with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+            if settings.app_env == "production":
+                connection.execute(text("SELECT 1 FROM public.account_sessions LIMIT 0"))
+            else:
+                connection.execute(text("SELECT 1"))
         if settings.workspace_database_url:
             with WorkspaceSessionLocal.begin() as db:
                 db.execute(text("SET LOCAL ROLE razorrecon_workspace"))
+                if settings.app_env == "production":
+                    db.execute(text("SELECT source_run_id FROM public.exceptions LIMIT 0"))
 
         return {
             "status": "ready",

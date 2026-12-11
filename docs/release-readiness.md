@@ -1,5 +1,14 @@
 # Release readiness
 
+## Phase 5C hosted rehearsal handoff
+
+The [owner sequence and private evidence checklist](hosted-rehearsal.md)
+distinguish local acceptance from provider-side verification. The hosted
+Docker smoke uses its actual entrypoint and restricted TLS DSNs against the
+disposable PostgreSQL restore. Production readiness checks account and
+financial schema access. Hosted rehearsal awaits explicit authorization.
+Public launch and merge remain **NO-GO**.
+
 ## Phase 5B zero-cost portfolio candidate
 
 The [zero-cost guide](zero-cost-deployment.md) supersedes the paid Phase 5A
